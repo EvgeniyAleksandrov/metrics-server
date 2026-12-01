@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/middleware"
@@ -61,17 +62,31 @@ func run(ctx context.Context, serverConfig *config.Server, logger *zap.Logger) e
 
 	processor := service.NewProcessor(gaugeMethod, counterMethod)
 	batchProcessor := service.NewBatchProcessor(gaugeMethod, counterMethod)
+	auditPublisher := buildAuditPublisher(serverConfig)
 
 	// Build Handlers
 	jsonValueHandler := handler.NewValue(processor, parservalue.NewJSON(MaxRequestSize), value.NewJSONWriter())
 	pathValueHandler := handler.NewValue(processor, parservalue.NewPath(), value.NewValueWriter())
-	jsonUpdateHandler := handler.NewUpdate(processor, parserupdate.NewJSON(MaxRequestSize), update.NewJSONWriter())
-	pathUpdateHandler := handler.NewUpdate(processor, parserupdate.NewPath(logger), update.NewValueWriter())
+	jsonUpdateHandler := handler.NewUpdate(
+		processor,
+		parserupdate.NewJSON(MaxRequestSize),
+		update.NewJSONWriter(),
+		auditPublisher,
+		logger,
+	)
+	pathUpdateHandler := handler.NewUpdate(
+		processor,
+		parserupdate.NewPath(logger),
+		update.NewValueWriter(),
+		auditPublisher,
+		logger,
+	)
 
 	jsonUpdateBatchHandler := handler.NewUpdateBatch(
 		batchProcessor,
 		parserbatchupdate.NewJSON(MaxRequestSize),
 		update.NewJSONWriter(),
+		auditPublisher,
 		logger,
 	)
 
@@ -126,4 +141,16 @@ func run(ctx context.Context, serverConfig *config.Server, logger *zap.Logger) e
 		// Корректно останавливаем сервер
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+func buildAuditPublisher(serverConfig *config.Server) *audit.Publisher {
+	observers := make([]audit.Observer, 0, 2)
+	if serverConfig.AuditFile != "" {
+		observers = append(observers, audit.NewFileObserver(serverConfig.AuditFile))
+	}
+	if serverConfig.AuditURL != "" {
+		observers = append(observers, audit.NewHTTPObserver(nil, serverConfig.AuditURL))
+	}
+
+	return audit.NewPublisher(observers...)
 }

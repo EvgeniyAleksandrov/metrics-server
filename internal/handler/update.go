@@ -4,14 +4,22 @@ package handler
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/params"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
+	"go.uber.org/zap"
 )
 
 type UpdateMetricProcessor interface {
 	Update(ctx context.Context, updateParams params.Update) error
+}
+
+type AuditEventPublisher interface {
+	Notify(ctx context.Context, event audit.Event) error
 }
 
 type UpdateParamsParser interface {
@@ -28,13 +36,23 @@ type Update struct {
 	metricProcessor UpdateMetricProcessor
 	requestParser   UpdateParamsParser
 	responseWriter  UpdateResponseWriter
+	auditPublisher  AuditEventPublisher
+	logger          interfaces.Logger
 }
 
-func NewUpdate(metricProcessor UpdateMetricProcessor, requestParser UpdateParamsParser, responseWriter UpdateResponseWriter) *Update {
+func NewUpdate(
+	metricProcessor UpdateMetricProcessor,
+	requestParser UpdateParamsParser,
+	responseWriter UpdateResponseWriter,
+	auditPublisher AuditEventPublisher,
+	logger interfaces.Logger,
+) *Update {
 	return &Update{
 		metricProcessor: metricProcessor,
 		requestParser:   requestParser,
 		responseWriter:  responseWriter,
+		auditPublisher:  auditPublisher,
+		logger:          logger,
 	}
 }
 
@@ -70,8 +88,26 @@ func (u *Update) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	event := newAuditEvent(req, []string{updateParams.ID})
+	if err := u.auditPublisher.Notify(updateContext, event); err != nil {
+		u.logger.Warn("Audit event publishing failed", zap.Error(err))
+	}
+
 	if err := u.responseWriter.WriteBody(resp); err != nil {
 		u.responseWriter.WriteError(resp, "Write header error", http.StatusInternalServerError)
 		return
+	}
+}
+
+func newAuditEvent(req *http.Request, metrics []string) audit.Event {
+	ipAddress := req.RemoteAddr
+	if host, _, err := net.SplitHostPort(req.RemoteAddr); err == nil {
+		ipAddress = host
+	}
+
+	return audit.Event{
+		TS:        time.Now().Unix(),
+		Metrics:   metrics,
+		IPAddress: ipAddress,
 	}
 }

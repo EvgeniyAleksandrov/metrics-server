@@ -30,6 +30,7 @@ type UpdateBatch struct {
 	metricProcessor UpdateBatchMetricProcessor
 	requestParser   UpdateBatchParamsParser
 	responseWriter  UpdateBatchResponseWriter
+	auditPublisher  AuditEventPublisher
 	logger          interfaces.Logger
 }
 
@@ -37,12 +38,14 @@ func NewUpdateBatch(
 	batchMetricProcessor UpdateBatchMetricProcessor,
 	requestParser UpdateBatchParamsParser,
 	responseWriter UpdateBatchResponseWriter,
+	auditPublisher AuditEventPublisher,
 	logger interfaces.Logger,
 ) *UpdateBatch {
 	return &UpdateBatch{
 		metricProcessor: batchMetricProcessor,
 		requestParser:   requestParser,
 		responseWriter:  responseWriter,
+		auditPublisher:  auditPublisher,
 		logger:          logger,
 	}
 }
@@ -81,6 +84,16 @@ func (b *UpdateBatch) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 		b.responseWriter.WriteError(resp, "Processing request failed", http.StatusInternalServerError)
 
 		return
+	}
+
+	metricNames := make([]string, len(updateParams))
+	for i, updateParam := range updateParams {
+		metricNames[i] = updateParam.ID
+	}
+
+	event := newAuditEvent(req, metricNames)
+	if err := b.auditPublisher.Notify(updateContext, event); err != nil {
+		b.logger.Warn("Audit event publishing failed", zap.Error(err))
 	}
 
 	if err := b.responseWriter.WriteBody(resp); err != nil {
