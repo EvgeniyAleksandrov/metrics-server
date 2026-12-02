@@ -18,6 +18,15 @@ bin:
 run-server:
 	go run .\cmd\server\main.go
 
+PPROF_URL ?= http://localhost:8080/debug/pprof/heap
+
+run-server-profiler:
+	PPROF_ENABLED=true go run ./cmd/server/main.go
+
+profile-heap:
+	mkdir -p profiles
+	curl --fail --output profiles/heap.pprof "$(PPROF_URL)"
+
 run-server-with-db:
 	go run .\cmd\server\main.go -d "postgres://postgres:123456@localhost:5432/test?sslmode=disable"
 

@@ -14,6 +14,9 @@ type Server struct {
 	Restore       bool   `env:"RESTORE"`
 	DatabaseDSN   string `env:"DATABASE_DSN"`
 	Key           string `env:"KEY"`
+	AuditFile     string `env:"AUDIT_FILE"`
+	AuditURL      string `env:"AUDIT_URL"`
+	PprofEnabled  bool   `env:"PPROF_ENABLED"`
 }
 
 func ParseServerConfig() (*Server, error) {
@@ -31,6 +34,8 @@ func ParseServerConfig() (*Server, error) {
 	flag.BoolVar(&serverConfig.Restore, "r", true, "need to restore data from file")
 	flag.StringVar(&serverConfig.DatabaseDSN, "d", "", "postgress database connection string")
 	flag.StringVar(&serverConfig.Key, "k", "", "key for check hash")
+	flag.StringVar(&serverConfig.AuditFile, "audit-file", "", "path to audit log file")
+	flag.StringVar(&serverConfig.AuditURL, "audit-url", "", "URL for sending audit logs")
 
 	flag.Parse()
 
