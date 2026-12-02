@@ -17,10 +17,11 @@ type Server struct {
 	AuditFile     string `env:"AUDIT_FILE"`
 	AuditURL      string `env:"AUDIT_URL"`
 	PprofEnabled  bool   `env:"PPROF_ENABLED"`
+	PprofAddress  string `env:"PPROF_ADDRESS"`
 }
 
 func ParseServerConfig() (*Server, error) {
-	serverConfig := &Server{}
+	serverConfig := &Server{PprofAddress: ":6060"}
 
 	flag.StringVar(
 		&serverConfig.Address,

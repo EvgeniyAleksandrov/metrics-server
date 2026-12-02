@@ -29,6 +29,7 @@ import (
 
 const maxRequestSize = 8 * 1024 * 1024
 
+// BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
 func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
 	storage, err := BuildStorage(ctx, serverConfig, logger)
 	if err != nil {
@@ -74,10 +75,6 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 	router.Use(middleware.NewCompression(logger).Do)
 	router.Use(middleware.NewLogging(logger).Do)
 
-	if serverConfig.PprofEnabled {
-		router.Mount("/debug", chimiddleware.Profiler())
-	}
-
 	router.Get("/", handler.NewRoot(processor).ServeHTTP)
 	router.Get("/ping", handler.NewPing(storage, logger).ServeHTTP)
 	router.Get("/ping/", handler.NewPing(storage, logger).ServeHTTP)
@@ -92,16 +89,28 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 	router.Post("/update/{method}/{name}/{value}", pathUpdateHandler.ServeHTTP)
 	router.Get("/value/{method}/{name}", pathValueHandler.ServeHTTP)
 
-	return &Server{
+	server := &Server{
 		httpServer: &http.Server{
 			Addr:    serverConfig.Address,
 			Handler: router,
 		},
 		storage: storage,
 		logger:  logger,
-	}, nil
+	}
+
+	if serverConfig.PprofEnabled {
+		pprofRouter := chi.NewRouter()
+		pprofRouter.Mount("/debug", chimiddleware.Profiler())
+		server.pprofServer = &http.Server{
+			Addr:    serverConfig.PprofAddress,
+			Handler: pprofRouter,
+		}
+	}
+
+	return server, nil
 }
 
+// BuildStorage выбирает PostgreSQL при заданном DSN, иначе создаёт файловую обёртку над хранилищем в памяти.
 func BuildStorage(
 	ctx context.Context,
 	serverConfig *config.Server,
@@ -147,7 +156,7 @@ func buildAuditPublisher(serverConfig *config.Server) *audit.Publisher {
 		observers = append(observers, audit.NewFileObserver(serverConfig.AuditFile))
 	}
 	if serverConfig.AuditURL != "" {
-		observers = append(observers, audit.NewHTTPObserver(nil, serverConfig.AuditURL))
+		observers = append(observers, audit.NewHTTPObserver(serverConfig.AuditURL))
 	}
 
 	return audit.NewPublisher(observers...)

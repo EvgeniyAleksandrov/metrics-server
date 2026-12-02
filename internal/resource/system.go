@@ -13,12 +13,14 @@ const SystemType Type = "system"
 
 var ErrIncorrectPercentOfCPU = errors.New("incorrect cpu percent")
 
+// SystemStats содержит объёмы памяти в байтах и загрузку каждого ядра CPU в процентах.
 type SystemStats struct {
 	MemTotal   float64
 	FreeMemory float64
 	CPUUsage   []float64
 }
 
+// System собирает статистику оперативной памяти и загрузки процессорных ядер.
 type System struct {
 	stats SystemStats
 }
@@ -33,6 +35,7 @@ func (s *System) Get() any { return s.stats }
 
 func (s *System) Type() Type { return SystemType }
 
+// Update получает статистику памяти и загрузку каждого ядра CPU.
 func (s *System) Update() error {
 	memory, err := mem.VirtualMemory()
 	if err != nil {

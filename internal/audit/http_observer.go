@@ -11,23 +11,25 @@ import (
 
 const defaultHTTPTimeout = 5 * time.Second
 
-type HTTPClient interface {
-	Do(req *http.Request) (*http.Response, error)
-}
-
+// HTTPObserver отправляет события аудита JSON POST-запросами на заданный URL.
 type HTTPObserver struct {
-	client HTTPClient
+	client *http.Client
 	url    string
 }
 
-func NewHTTPObserver(client HTTPClient, url string) *HTTPObserver {
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
+// NewHTTPObserver создаёт HTTP-клиент с пятисекундным таймаутом и запретом редиректов.
+func NewHTTPObserver(url string) *HTTPObserver {
+	client := &http.Client{
+		Timeout: defaultHTTPTimeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
 
 	return &HTTPObserver{client: client, url: url}
 }
 
+// Notify отправляет событие и считает успешными только ответы со статусом 2xx.
 func (o *HTTPObserver) Notify(ctx context.Context, event Event) error {
 	data, err := json.Marshal(event)
 	if err != nil {

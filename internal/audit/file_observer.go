@@ -8,6 +8,7 @@ import (
 	"sync"
 )
 
+// FileObserver последовательно добавляет события аудита в файл в формате JSON Lines.
 type FileObserver struct {
 	path string
 	mu   sync.Mutex
@@ -17,6 +18,7 @@ func NewFileObserver(path string) *FileObserver {
 	return &FileObserver{path: path}
 }
 
+// Notify сериализует и добавляет событие в файл; мьютекс защищает запись от конкурентных вызовов.
 func (o *FileObserver) Notify(_ context.Context, event Event) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()

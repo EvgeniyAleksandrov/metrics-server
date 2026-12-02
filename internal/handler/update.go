@@ -32,6 +32,7 @@ type UpdateResponseWriter interface {
 	WriteBody(resp http.ResponseWriter) error
 }
 
+// Update обрабатывает обновление одной метрики и публикует событие аудита после успешной записи.
 type Update struct {
 	metricProcessor UpdateMetricProcessor
 	requestParser   UpdateParamsParser
@@ -40,6 +41,7 @@ type Update struct {
 	logger          interfaces.Logger
 }
 
+// NewUpdate собирает хендлер обновления метрики с выбранными форматами запроса и ответа.
 func NewUpdate(
 	metricProcessor UpdateMetricProcessor,
 	requestParser UpdateParamsParser,
@@ -56,6 +58,7 @@ func NewUpdate(
 	}
 }
 
+// ServeHTTP обновляет метрику и после успеха отправляет событие аудита, не меняя ответ при ошибке доставки события.
 func (u *Update) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	u.responseWriter.WriteHeaders(resp)
 

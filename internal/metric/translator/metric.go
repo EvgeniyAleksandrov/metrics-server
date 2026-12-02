@@ -13,10 +13,13 @@ type Translation interface {
 	Translate(m *metric.Metric) (*models.Metrics, error)
 	Type() metric.ValueType
 }
+
+// Metric выбирает преобразование доменной метрики по её типу.
 type Metric struct {
 	translation map[metric.ValueType]Translation
 }
 
+// NewMetric создаёт преобразователь из переданных реализаций.
 func NewMetric(translations ...Translation) *Metric {
 	t := &Metric{
 		translation: make(map[metric.ValueType]Translation, len(translations)),
@@ -29,6 +32,7 @@ func NewMetric(translations ...Translation) *Metric {
 	return t
 }
 
+// Translate преобразует метрику или возвращает ErrUnsupportedTranslation, если её тип не зарегистрирован.
 func (t *Metric) Translate(m *metric.Metric) (*models.Metrics, error) {
 	translation, ok := t.translation[m.Type()]
 	if !ok {

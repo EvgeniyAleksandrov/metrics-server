@@ -9,11 +9,13 @@ import (
 	"go.uber.org/zap"
 )
 
+// Ping проверяет доступность хранилища метрик.
 type Ping struct {
 	storage interfaces.Storage
 	logger  interfaces.Logger
 }
 
+// NewPing создаёт хендлер проверки переданного хранилища.
 func NewPing(storage interfaces.Storage, logger interfaces.Logger) *Ping {
 	return &Ping{
 		storage: storage,
@@ -21,6 +23,7 @@ func NewPing(storage interfaces.Storage, logger interfaces.Logger) *Ping {
 	}
 }
 
+// ServeHTTP возвращает 200 при доступном хранилище и 500, если проверка завершилась ошибкой.
 func (p *Ping) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	resp.Header().Set("Content-Type", "plain/text")
 

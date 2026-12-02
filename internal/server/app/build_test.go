@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
@@ -27,6 +29,7 @@ func TestBuildServerServesMetrics(t *testing.T) {
 func TestBuildServerProfilerDisabled(t *testing.T) {
 	server := buildTestServer(t, false)
 
+	require.Nil(t, server.pprofServer)
 	request(t, server, http.MethodGet, "/debug/pprof/", "", http.StatusNotFound)
 	request(t, server, http.MethodGet, "/debug/pprof/heap", "", http.StatusNotFound)
 	request(t, server, http.MethodGet, "/ping", "", http.StatusOK)
@@ -35,10 +38,14 @@ func TestBuildServerProfilerDisabled(t *testing.T) {
 func TestBuildServerProfilerEnabled(t *testing.T) {
 	server := buildTestServer(t, true)
 
-	response := request(t, server, http.MethodGet, "/debug/pprof/", "", http.StatusOK)
+	require.NotNil(t, server.pprofServer)
+	request(t, server, http.MethodGet, "/debug/pprof/", "", http.StatusNotFound)
+	request(t, server, http.MethodGet, "/debug/pprof/heap", "", http.StatusNotFound)
+
+	response := pprofRequest(t, server, http.MethodGet, "/debug/pprof/", "", http.StatusOK)
 	require.Contains(t, response.Body.String(), "Types of profiles available")
 
-	response = request(t, server, http.MethodGet, "/debug/pprof/heap", "", http.StatusOK)
+	response = pprofRequest(t, server, http.MethodGet, "/debug/pprof/heap", "", http.StatusOK)
 	require.NotEmpty(t, response.Body.Bytes())
 }
 
@@ -53,10 +60,58 @@ func TestServerRunGracefulShutdown(t *testing.T) {
 	cancel()
 
 	require.NoError(t, server.Run(ctx))
-	require.True(t, storage.closed)
+	require.Equal(t, 1, storage.closeCount)
+}
+
+func TestServerRunServesMetricsAndProfiler(t *testing.T) {
+	server := newTestServer(t, true)
+	server.httpServer.Addr = availableAddress(t)
+	server.pprofServer.Addr = availableAddress(t)
+	storage := &closeTrackingStorage{Storage: server.storage}
+	server.storage = storage
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errChan := make(chan error, 1)
+	go func() {
+		errChan <- server.Run(ctx)
+	}()
+
+	requireHTTPStatus(t, server.httpServer.Addr, "/ping", http.StatusOK)
+	requireHTTPStatus(t, server.pprofServer.Addr, "/debug/pprof/", http.StatusOK)
+
+	cancel()
+	require.NoError(t, <-errChan)
+	require.Equal(t, 1, storage.closeCount)
+	requireHTTPUnavailable(t, server.httpServer.Addr)
+	requireHTTPUnavailable(t, server.pprofServer.Addr)
+}
+
+func TestServerRunStopsMetricsWhenProfilerFails(t *testing.T) {
+	occupiedListener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, occupiedListener.Close()) })
+
+	server := newTestServer(t, true)
+	server.httpServer.Addr = availableAddress(t)
+	server.pprofServer.Addr = occupiedListener.Addr().String()
+	storage := &closeTrackingStorage{Storage: server.storage}
+	server.storage = storage
+
+	err = server.Run(context.Background())
+	require.ErrorContains(t, err, "pprof server")
+	require.Equal(t, 1, storage.closeCount)
+	requireHTTPUnavailable(t, server.httpServer.Addr)
 }
 
 func buildTestServer(t *testing.T, pprofEnabled bool) *Server {
+	t.Helper()
+
+	server := newTestServer(t, pprofEnabled)
+	t.Cleanup(server.storage.Close)
+	return server
+}
+
+func newTestServer(t *testing.T, pprofEnabled bool) *Server {
 	t.Helper()
 
 	server, err := BuildServer(context.Background(), &config.Server{
@@ -64,29 +119,79 @@ func buildTestServer(t *testing.T, pprofEnabled bool) *Server {
 		StoreInterval: -1,
 		FilePath:      filepath.Join(t.TempDir(), "metrics.json"),
 		PprofEnabled:  pprofEnabled,
+		PprofAddress:  "127.0.0.1:0",
 	}, zap.NewNop())
 	require.NoError(t, err)
-	t.Cleanup(server.storage.Close)
-
 	return server
 }
 
 func request(t *testing.T, server *Server, method, target, body string, status int) *httptest.ResponseRecorder {
 	t.Helper()
 
+	return handlerRequest(t, server.httpServer.Handler, method, target, body, status)
+}
+
+func pprofRequest(t *testing.T, server *Server, method, target, body string, status int) *httptest.ResponseRecorder {
+	t.Helper()
+
+	require.NotNil(t, server.pprofServer)
+	return handlerRequest(t, server.pprofServer.Handler, method, target, body, status)
+}
+
+func handlerRequest(t *testing.T, handler http.Handler, method, target, body string, status int) *httptest.ResponseRecorder {
+	t.Helper()
+
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	response := httptest.NewRecorder()
-	server.httpServer.Handler.ServeHTTP(response, req)
+	handler.ServeHTTP(response, req)
 	require.Equal(t, status, response.Code)
 
 	return response
 }
 
+func availableAddress(t *testing.T) string {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	address := listener.Addr().String()
+	require.NoError(t, listener.Close())
+	return address
+}
+
+func requireHTTPStatus(t *testing.T, address, path string, status int) {
+	t.Helper()
+
+	client := &http.Client{Timeout: 100 * time.Millisecond}
+	require.Eventually(t, func() bool {
+		response, err := client.Get("http://" + address + path)
+		if err != nil {
+			return false
+		}
+		defer response.Body.Close()
+		return response.StatusCode == status
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
+func requireHTTPUnavailable(t *testing.T, address string) {
+	t.Helper()
+
+	client := &http.Client{Timeout: 100 * time.Millisecond}
+	response, err := client.Get("http://" + address)
+	if response != nil {
+		response.Body.Close()
+	}
+	require.Error(t, err)
+}
+
 type closeTrackingStorage struct {
 	interfaces.Storage
-	closed bool
+	closeCount int
 }
 
 func (s *closeTrackingStorage) Close() {
-	s.closed = true
+	s.closeCount++
+	if s.Storage != nil {
+		s.Storage.Close()
+	}
 }

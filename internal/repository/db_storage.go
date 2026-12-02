@@ -49,12 +49,14 @@ type Retryer interface {
 	Do(ctx context.Context, fn func() error) error
 }
 
+// DBStorage хранит метрики в PostgreSQL и выполняет операции через переданный механизм повторных попыток.
 type DBStorage struct {
 	db      *sql.DB
 	logger  interfaces.Logger
 	retrier Retryer
 }
 
+// NewDBStorage создаёт PostgreSQL-хранилище с указанными соединением и политикой повторов.
 func NewDBStorage(db *sql.DB, logger interfaces.Logger, retryer Retryer) *DBStorage {
 	return &DBStorage{
 		db:      db,
@@ -63,6 +65,7 @@ func NewDBStorage(db *sql.DB, logger interfaces.Logger, retryer Retryer) *DBStor
 	}
 }
 
+// SetGauge вставляет или заменяет абсолютное значение gauge.
 func (s *DBStorage) SetGauge(ctx context.Context, gauge values.Gauge) error {
 	return s.retrier.Do(ctx, func() error {
 		return s.setGauge(ctx, gauge)
@@ -116,6 +119,7 @@ func (s *DBStorage) setGauges(ctx context.Context, gauges []values.Gauge) error 
 	return tx.Commit()
 }
 
+// AddCounter вставляет counter или добавляет приращение к существующему значению.
 func (s *DBStorage) AddCounter(ctx context.Context, counter values.Counter) error {
 	return s.retrier.Do(ctx, func() error {
 		return s.addCounter(ctx, counter)
@@ -311,6 +315,7 @@ func (s *DBStorage) getAllCounterValues(ctx context.Context) (map[string]int64, 
 	return counters, nil
 }
 
+// Ping проверяет доступность соединения с PostgreSQL.
 func (s *DBStorage) Ping(ctx context.Context) error {
 	if err := s.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping db: %w", err)
@@ -319,6 +324,7 @@ func (s *DBStorage) Ping(ctx context.Context) error {
 	return nil
 }
 
+// Close закрывает соединение с базой данных и журналирует возможную ошибку.
 func (s *DBStorage) Close() {
 	s.logger.Info("Close db connection")
 

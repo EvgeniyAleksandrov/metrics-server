@@ -9,7 +9,7 @@ METRICTEST_ARCH := $(shell go env GOARCH)
 METRICTEST_URL := https://github.com/$(METRICTEST_REPOSITORY)/releases/$(METRICTEST_RELEASE)/download/metricstest-$(METRICTEST_OS)-$(METRICTEST_ARCH)
 GOIMPORTS_VERSION := v0.53.0
 GOIMPORTS_BIN := $(BIN_DIR)/goimports-$(GOIMPORTS_VERSION)
-PPROF_URL ?= http://localhost:8080/debug/pprof/heap
+PPROF_URL ?= http://localhost:6060/debug/pprof/heap
 PROFILE_HEAP_FILE := ./profiles/heap.pprof
 DATABASE_DSN ?= postgres://postgres:123456@localhost:5432/test?sslmode=disable
 COVERAGE_FILE := coverage.out

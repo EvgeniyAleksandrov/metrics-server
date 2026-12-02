@@ -74,6 +74,33 @@ func TestParseServerConfigPprofEnvironment(t *testing.T) {
 	}
 }
 
+func TestParseServerConfigPprofAddress(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		set   bool
+		want  string
+	}{
+		{name: "default", want: ":6060"},
+		{name: "environment override", value: "0.0.0.0:6061", set: true, want: "0.0.0.0:6061"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.set {
+				t.Setenv("PPROF_ADDRESS", tt.value)
+			} else {
+				t.Setenv("PPROF_ADDRESS", "")
+				require.NoError(t, os.Unsetenv("PPROF_ADDRESS"))
+			}
+
+			serverConfig := parseServerConfig(t, nil)
+
+			require.Equal(t, tt.want, serverConfig.PprofAddress)
+		})
+	}
+}
+
 func TestParseServerConfigInvalidPprofEnvironment(t *testing.T) {
 	t.Setenv("PPROF_ENABLED", "invalid")
 

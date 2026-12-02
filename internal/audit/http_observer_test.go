@@ -3,8 +3,6 @@ package audit_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,22 +10,6 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	"github.com/stretchr/testify/require"
 )
-
-type httpClientFunc func(req *http.Request) (*http.Response, error)
-
-func (f httpClientFunc) Do(req *http.Request) (*http.Response, error) {
-	return f(req)
-}
-
-type trackingReadCloser struct {
-	io.Reader
-	closed bool
-}
-
-func (b *trackingReadCloser) Close() error {
-	b.closed = true
-	return nil
-}
 
 func TestHTTPObserverNotifySendsEvent(t *testing.T) {
 	t.Parallel()
@@ -57,7 +39,7 @@ func TestHTTPObserverNotifySendsEvent(t *testing.T) {
 	defer server.Close()
 
 	event := audit.Event{TS: 123, Metrics: []string{"Alloc", "Frees"}, IPAddress: "192.168.0.42"}
-	observer := audit.NewHTTPObserver(server.Client(), server.URL+"/audit")
+	observer := audit.NewHTTPObserver(server.URL + "/audit")
 
 	require.NoError(t, observer.Notify(context.Background(), event))
 	got := <-received
@@ -75,35 +57,47 @@ func TestHTTPObserverNotifyRejectsNon2xxStatus(t *testing.T) {
 	}))
 	defer server.Close()
 
-	observer := audit.NewHTTPObserver(server.Client(), server.URL)
+	observer := audit.NewHTTPObserver(server.URL)
 
 	err := observer.Notify(context.Background(), audit.Event{})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "500")
 }
 
+func TestHTTPObserverNotifyRejectsRedirect(t *testing.T) {
+	t.Parallel()
+
+	redirected := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/receiver" {
+			redirected <- struct{}{}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.Redirect(w, r, "/receiver", http.StatusFound)
+	}))
+	defer server.Close()
+
+	observer := audit.NewHTTPObserver(server.URL + "/audit")
+
+	err := observer.Notify(context.Background(), audit.Event{})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "302")
+	select {
+	case <-redirected:
+		require.Fail(t, "audit observer followed redirect")
+	default:
+	}
+}
+
 func TestHTTPObserverNotifyReturnsTransportError(t *testing.T) {
 	t.Parallel()
 
-	transportErr := errors.New("transport failed")
-	client := httpClientFunc(func(_ *http.Request) (*http.Response, error) {
-		return nil, transportErr
-	})
-	observer := audit.NewHTTPObserver(client, "http://audit.example")
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+	server.Close()
+	observer := audit.NewHTTPObserver(server.URL)
 
 	err := observer.Notify(context.Background(), audit.Event{})
-	require.ErrorIs(t, err, transportErr)
-}
-
-func TestHTTPObserverNotifyClosesResponseBody(t *testing.T) {
-	t.Parallel()
-
-	body := &trackingReadCloser{}
-	client := httpClientFunc(func(_ *http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
-	})
-	observer := audit.NewHTTPObserver(client, "http://audit.example")
-
-	require.NoError(t, observer.Notify(context.Background(), audit.Event{}))
-	require.True(t, body.closed)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "send audit event")
 }

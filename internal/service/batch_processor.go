@@ -12,10 +12,12 @@ type BatchMethod interface {
 	UpdateBatch(ctx context.Context, updates []params.Update) error
 }
 
+// BatchProcessor группирует обновления по типу метрики и передаёт их соответствующим обработчикам.
 type BatchProcessor struct {
 	batchMethods map[string]BatchMethod
 }
 
+// NewBatchProcessor регистрирует пакетные обработчики и паникует при повторной регистрации одного типа метрики.
 func NewBatchProcessor(batchMethods ...BatchMethod) *BatchProcessor {
 	processor := &BatchProcessor{
 		batchMethods: make(map[string]BatchMethod, len(batchMethods)),
@@ -34,6 +36,7 @@ func NewBatchProcessor(batchMethods ...BatchMethod) *BatchProcessor {
 	return processor
 }
 
+// UpdateBatch проверяет все типы до записи, затем выполняет обновления отдельными группами.
 func (p *BatchProcessor) UpdateBatch(ctx context.Context, updates []params.Update) error {
 	counts := make(map[string]int, len(p.batchMethods))
 	for _, update := range updates {

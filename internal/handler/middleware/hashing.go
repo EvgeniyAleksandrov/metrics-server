@@ -18,11 +18,13 @@ type Hasher interface {
 	MakeHash(data []byte) []byte
 }
 
+// HashWriter оборачивает http.ResponseWriter и добавляет HMAC-SHA256 тела ответа в заголовок HashSHA256.
 type HashWriter struct {
 	http.ResponseWriter
 	key string
 }
 
+// NewHashWriter оборачивает response writer для подписи ответов указанным ключом.
 func NewHashWriter(resp http.ResponseWriter, key string) *HashWriter {
 	return &HashWriter{
 		ResponseWriter: resp,
@@ -30,17 +32,20 @@ func NewHashWriter(resp http.ResponseWriter, key string) *HashWriter {
 	}
 }
 
+// Write вычисляет подпись body, добавляет её в заголовок и передаёт тело исходному writer.
 func (w *HashWriter) Write(body []byte) (int, error) {
 	w.ResponseWriter.Header().Set(HashKey, hex.EncodeToString(hash.NewSHA256(w.key).MakeHash(body)))
 	return w.ResponseWriter.Write(body)
 }
 
+// Hashing проверяет HMAC-подпись входящего тела и подписывает ответ при настроенном ключе.
 type Hashing struct {
 	logger interfaces.Logger
 
 	key string
 }
 
+// NewHashing создаёт middleware проверки и формирования HMAC-подписей с указанным ключом.
 func NewHashing(logger interfaces.Logger, key string) *Hashing {
 	return &Hashing{
 		logger: logger,
@@ -48,6 +53,7 @@ func NewHashing(logger interfaces.Logger, key string) *Hashing {
 	}
 }
 
+// Do отклоняет запрос с неверной подписью и передаёт корректный запрос следующему хендлеру.
 func (h *Hashing) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		hashString := req.Header.Get(HashKey)

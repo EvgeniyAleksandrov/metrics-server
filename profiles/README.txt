@@ -1,4 +1,5 @@
-После оптимизации совокупные аллокации уменьшились на 14,5 ГБ, а для gzip compress midlware и batch processor видны отрицательные значения. Общий inuse немного вырос, поэтому основной результат — меньше аллокаций и меньше памяти именно в изменённых функциях.
+После оптимизации совокупные аллокации уменьшились на 14,5 ГБ, а для gzip compress midlware и batch processor видны отрицательные значения.
+Общий inuse немного вырос, поэтому основной результат — меньше аллокаций и меньше памяти именно в изменённых функциях.
 
 edvac@MacBook-Air-edvac metrics-server % go tool pprof -top -diff_base=profiles/base.pprof profiles/result.pprof
 File: main
