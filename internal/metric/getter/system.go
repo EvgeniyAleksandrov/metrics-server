@@ -26,7 +26,7 @@ func (s *System) GetAll(r resource.Resource) ([]*metric.Metric, error) {
 		return nil, ErrInvalidResource
 	}
 
-	cpuMetrics := s.createCpuMetrics(systemStats)
+	cpuMetrics := s.createCPUMetrics(systemStats)
 
 	memMetrics := []*metric.Metric{
 		metric.NewMetric(metric.TotalMemory, types.Gauge(systemStats.MemTotal)),
@@ -36,7 +36,7 @@ func (s *System) GetAll(r resource.Resource) ([]*metric.Metric, error) {
 	return append(memMetrics, cpuMetrics...), nil
 }
 
-func (s *System) createCpuMetrics(systemStats resource.SystemStats) []*metric.Metric {
+func (s *System) createCPUMetrics(systemStats resource.SystemStats) []*metric.Metric {
 	cpuUsageMetrics := make([]*metric.Metric, len(systemStats.CPUUsage))
 
 	for i, value := range systemStats.CPUUsage {

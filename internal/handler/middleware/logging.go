@@ -60,7 +60,7 @@ func (l *Logging) Do(handler http.Handler) http.Handler {
 			zap.String("method", req.Method),
 			zap.Int("responseCode", lResp.GetStatus()),
 			zap.Int("responseSize", lResp.GetSize()),
-			zap.Duration("responseTime", time.Now().Sub(start)),
+			zap.Duration("responseTime", time.Since(start)),
 		)
 	})
 }
