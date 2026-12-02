@@ -26,6 +26,7 @@ type UpdateBatchResponseWriter interface {
 	WriteBody(resp http.ResponseWriter) error
 }
 
+// UpdateBatch обрабатывает пакетное обновление метрик и публикует общее событие аудита после успешной записи.
 type UpdateBatch struct {
 	metricProcessor UpdateBatchMetricProcessor
 	requestParser   UpdateBatchParamsParser
@@ -34,6 +35,7 @@ type UpdateBatch struct {
 	logger          interfaces.Logger
 }
 
+// NewUpdateBatch собирает хендлер пакетного обновления с выбранными форматами запроса и ответа.
 func NewUpdateBatch(
 	batchMetricProcessor UpdateBatchMetricProcessor,
 	requestParser UpdateBatchParamsParser,
@@ -50,6 +52,7 @@ func NewUpdateBatch(
 	}
 }
 
+// ServeHTTP обновляет пакет метрик и после успеха отправляет событие аудита, не меняя ответ при ошибке доставки события.
 func (b *UpdateBatch) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	b.responseWriter.WriteHeaders(resp)
 

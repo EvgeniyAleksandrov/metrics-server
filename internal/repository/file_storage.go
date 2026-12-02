@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 )
 
+// StorageSaver дополняет хранилище периодическим или синхронным сохранением метрик в JSON-файл.
 type StorageSaver struct {
 	filePath     string
 	storage      interfaces.MarshaledStorage
@@ -21,6 +22,7 @@ type StorageSaver struct {
 	wg sync.WaitGroup
 }
 
+// NewStorageSaver создаёт файловую обёртку и запускает фоновое сохранение, если saveInterval больше нуля.
 func NewStorageSaver(
 	ctx context.Context,
 	storage interfaces.MarshaledStorage,
@@ -43,6 +45,7 @@ func NewStorageSaver(
 	return fileStorage
 }
 
+// Save сериализует текущие метрики и записывает их в настроенный файл.
 func (s *StorageSaver) Save() error {
 	storageData, err := s.storage.Marshal()
 	if err != nil {
@@ -56,6 +59,7 @@ func (s *StorageSaver) Save() error {
 	return nil
 }
 
+// Load читает JSON-файл и восстанавливает из него содержимое хранилища.
 func (s *StorageSaver) Load() error {
 	fileData, err := os.ReadFile(s.filePath)
 	if err != nil {
@@ -71,6 +75,7 @@ func (s *StorageSaver) Load() error {
 	return nil
 }
 
+// RunStorageSaveProcess периодически сохраняет метрики до отмены контекста.
 func (s *StorageSaver) RunStorageSaveProcess(ctx context.Context) {
 	if s.saveInterval <= 0 {
 		return
@@ -171,6 +176,7 @@ func (s *StorageSaver) Ping(_ context.Context) error {
 	return nil
 }
 
+// Close сохраняет метрики в файл; ошибка записи записывается в журнал.
 func (s *StorageSaver) Close() {
 	s.logger.Info("Close file storage with save data")
 	if err := s.Save(); err != nil {

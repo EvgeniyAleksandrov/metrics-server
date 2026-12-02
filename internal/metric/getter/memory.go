@@ -8,6 +8,7 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/resource"
 )
 
+// Memory преобразует runtime.MemStats в набор gauge-метрик.
 type Memory struct{}
 
 func NewMemory() *Memory {
@@ -18,6 +19,7 @@ func (a *Memory) Resource() resource.Type {
 	return resource.MemoryType
 }
 
+// GetAll формирует метрики памяти или возвращает ErrInvalidResource для ресурса другого типа.
 func (a *Memory) GetAll(r resource.Resource) ([]*metric.Metric, error) {
 	memStats, ok := r.Get().(runtime.MemStats)
 	if !ok {

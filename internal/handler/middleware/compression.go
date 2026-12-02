@@ -16,11 +16,13 @@ const (
 	gzipWritersPoolSize        = 4
 )
 
+// Compression распаковывает gzip-запросы и сжимает HTML- и JSON-ответы для клиентов с поддержкой gzip.
 type Compression struct {
 	logger      interfaces.Logger
 	gzipWriters chan *gzip.Writer
 }
 
+// NewCompression создаёт gzip-middleware с небольшим пулом переиспользуемых writer.
 func NewCompression(logger interfaces.Logger) *Compression {
 	return &Compression{
 		logger:      logger,
@@ -28,6 +30,7 @@ func NewCompression(logger interfaces.Logger) *Compression {
 	}
 }
 
+// Do добавляет обработку gzip перед вызовом следующего хендлера.
 func (c *Compression) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		oldResponseWriter := resp

@@ -13,6 +13,7 @@ type Policy interface {
 	Delay(attempt int) *time.Duration
 }
 
+// Retry повторяет операцию, пока ошибка допускает повтор и политика возвращает задержку.
 type Retry struct {
 	errorChecker ErrorChecker
 	policy       Policy
@@ -25,6 +26,7 @@ func NewRetry(errorChecker ErrorChecker, policy Policy) *Retry {
 	}
 }
 
+// Do выполняет fn с повторами и ожиданием, возвращая ошибку операции или контекста.
 func (r Retry) Do(ctx context.Context, fn func() error) error {
 	for attempt := 1; ; attempt++ {
 		err := fn()

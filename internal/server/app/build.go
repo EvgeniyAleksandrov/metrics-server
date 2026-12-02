@@ -29,6 +29,7 @@ import (
 
 const maxRequestSize = 8 * 1024 * 1024
 
+// BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
 func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
 	storage, err := BuildStorage(ctx, serverConfig, logger)
 	if err != nil {
@@ -102,6 +103,7 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 	}, nil
 }
 
+// BuildStorage выбирает PostgreSQL при заданном DSN, иначе создаёт файловую обёртку над хранилищем в памяти.
 func BuildStorage(
 	ctx context.Context,
 	serverConfig *config.Server,

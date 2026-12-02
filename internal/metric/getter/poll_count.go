@@ -6,6 +6,7 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/resource"
 )
 
+// PullCounter преобразует состояние ресурса опроса в метрику PollCount.
 type PullCounter struct{}
 
 func NewPullCounter() *PullCounter {
@@ -16,6 +17,7 @@ func (a *PullCounter) Resource() resource.Type {
 	return resource.PullCounterType
 }
 
+// GetAll формирует PollCount или возвращает ErrInvalidResource для ресурса другого типа.
 func (a *PullCounter) GetAll(r resource.Resource) ([]*metric.Metric, error) {
 	pCounter, ok := r.Get().(int64)
 	if !ok {

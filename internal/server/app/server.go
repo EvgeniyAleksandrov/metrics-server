@@ -10,12 +10,14 @@ import (
 	"go.uber.org/zap"
 )
 
+// Server объединяет HTTP-сервер приложения и используемое им хранилище метрик.
 type Server struct {
 	httpServer *http.Server
 	storage    interfaces.Storage
 	logger     interfaces.Logger
 }
 
+// Run обслуживает запросы до ошибки или отмены контекста, выполняет graceful shutdown и закрывает хранилище.
 func (s *Server) Run(ctx context.Context) error {
 	defer s.storage.Close()
 

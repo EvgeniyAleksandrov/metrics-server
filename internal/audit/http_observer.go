@@ -15,11 +15,13 @@ type HTTPClient interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
+// HTTPObserver отправляет события аудита JSON POST-запросами на заданный URL.
 type HTTPObserver struct {
 	client HTTPClient
 	url    string
 }
 
+// NewHTTPObserver использует переданный клиент или создаёт HTTP-клиент с пятисекундным таймаутом.
 func NewHTTPObserver(client HTTPClient, url string) *HTTPObserver {
 	if client == nil {
 		client = &http.Client{Timeout: defaultHTTPTimeout}
@@ -28,6 +30,7 @@ func NewHTTPObserver(client HTTPClient, url string) *HTTPObserver {
 	return &HTTPObserver{client: client, url: url}
 }
 
+// Notify отправляет событие и считает успешными только ответы со статусом 2xx.
 func (o *HTTPObserver) Notify(ctx context.Context, event Event) error {
 	data, err := json.Marshal(event)
 	if err != nil {

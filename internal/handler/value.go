@@ -27,12 +27,14 @@ type ValueResponseWriter interface {
 	WriteBody(resp http.ResponseWriter, metrics models.Metrics) error
 }
 
+// Value возвращает значение одной метрики в формате, заданном парсером и response writer.
 type Value struct {
 	processor      ValueMetricsProcessor
 	paramsParser   ValueParamsParser
 	responseWriter ValueResponseWriter
 }
 
+// NewValue собирает хендлер получения метрики из переданных компонентов.
 func NewValue(
 	processor ValueMetricsProcessor,
 	paramsParser ValueParamsParser,
@@ -45,6 +47,7 @@ func NewValue(
 	}
 }
 
+// ServeHTTP разбирает запрос, находит метрику и записывает её значение или соответствующую HTTP-ошибку.
 func (v *Value) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	v.responseWriter.WriteHeaders(resp)
 
@@ -80,6 +83,7 @@ func (v *Value) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	}
 }
 
+// OneOfErrorsIs сообщает, соответствует ли ошибка хотя бы одной из целевых через errors.Is.
 func (v *Value) OneOfErrorsIs(err error, targets ...error) bool {
 	if len(targets) == 0 || err == nil {
 		return false

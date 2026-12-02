@@ -11,6 +11,7 @@ import (
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
+// Counter реализует операции сервиса для метрик с накапливаемым значением.
 type Counter struct {
 	storage interfaces.Storage
 	logger  interfaces.Logger
@@ -23,6 +24,7 @@ func NewCounter(storage interfaces.Storage, logger interfaces.Logger) *Counter {
 	}
 }
 
+// Update добавляет переданное приращение к текущему значению counter.
 func (c *Counter) Update(ctx context.Context, updateParams params.Update) error {
 	if err := c.storage.AddCounter(ctx, values.Counter{Name: updateParams.ID, Delta: *updateParams.Delta}); err != nil {
 		return fmt.Errorf("add counter value: %w", err)
@@ -31,6 +33,7 @@ func (c *Counter) Update(ctx context.Context, updateParams params.Update) error 
 	return nil
 }
 
+// UpdateBatch добавляет приращения ко всем переданным counter-метрикам.
 func (c *Counter) UpdateBatch(ctx context.Context, updates []params.Update) error {
 	counters := make([]values.Counter, 0, len(updates))
 	for _, update := range updates {
@@ -44,6 +47,7 @@ func (c *Counter) UpdateBatch(ctx context.Context, updates []params.Update) erro
 	return nil
 }
 
+// Get возвращает накопленное значение counter с указанным именем.
 func (c *Counter) Get(ctx context.Context, name string) (*models.Metrics, error) {
 	counterValue, err := c.storage.GetCounter(ctx, name)
 	if err != nil {

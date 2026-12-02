@@ -16,10 +16,12 @@ type Method interface {
 	GetAll(ctx context.Context) (map[string]string, error)
 }
 
+// Processor направляет операции с метриками обработчику, зарегистрированному для их типа.
 type Processor struct {
 	methods map[string]Method
 }
 
+// NewProcessor регистрирует обработчики и паникует при повторной регистрации одного типа метрики.
 func NewProcessor(methods ...Method) *Processor {
 	processor := &Processor{
 		methods: make(map[string]Method, len(methods)),
@@ -38,6 +40,7 @@ func NewProcessor(methods ...Method) *Processor {
 	return processor
 }
 
+// Update передаёт обновление обработчику типа или возвращает ErrUnsupportedProcessMethod.
 func (p *Processor) Update(ctx context.Context, updateParams params.Update) error {
 	method, ok := p.methods[updateParams.MType]
 	if !ok {
@@ -51,6 +54,7 @@ func (p *Processor) Update(ctx context.Context, updateParams params.Update) erro
 	return nil
 }
 
+// Get получает метрику через обработчик её типа или возвращает ErrUnsupportedProcessMethod.
 func (p *Processor) Get(ctx context.Context, valueParams params.Value) (*models.Metrics, error) {
 	method, ok := p.methods[valueParams.MType]
 	if !ok {
@@ -65,6 +69,7 @@ func (p *Processor) Get(ctx context.Context, valueParams params.Value) (*models.
 	return modelsMetric, nil
 }
 
+// GetAll возвращает строковые значения всех метрик, сгруппированные по типу.
 func (p *Processor) GetAll(ctx context.Context) (map[string]map[string]string, error) {
 	metrics := make(map[string]map[string]string, len(p.methods))
 

@@ -9,6 +9,7 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/resource"
 )
 
+// System преобразует SystemStats в метрики памяти и загрузки CPU.
 type System struct{}
 
 func NewSystem() *System {
@@ -19,6 +20,7 @@ func (s *System) Resource() resource.Type {
 	return resource.SystemType
 }
 
+// GetAll формирует системные метрики или возвращает ErrInvalidResource для ресурса другого типа.
 func (s *System) GetAll(r resource.Resource) ([]*metric.Metric, error) {
 	systemStats, ok := r.Get().(resource.SystemStats)
 	if !ok {

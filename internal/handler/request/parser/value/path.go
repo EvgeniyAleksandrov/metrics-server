@@ -8,12 +8,15 @@ import (
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
+// Path извлекает идентификатор и тип запрашиваемой метрики из параметров URL.
 type Path struct{}
 
+// NewPath создаёт парсер запроса значения из параметров пути.
 func NewPath() *Path {
 	return &Path{}
 }
 
+// Parse возвращает параметры поиска gauge или counter и отклоняет неподдерживаемый тип.
 func (p *Path) Parse(req *http.Request) (*params.Value, error) {
 	id := req.PathValue("name")
 	mType := req.PathValue("method")
