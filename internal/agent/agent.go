@@ -34,6 +34,7 @@ type Hasher interface {
 	MakeHash(msg string) string
 }
 
+// Agent периодически собирает метрики из ресурсов и распределяет их отправку между рабочими горутинами.
 type Agent struct {
 	resourceManager ResourceManager
 	metricGetters   []MetricGetter
@@ -48,6 +49,7 @@ type Agent struct {
 	logger Logger
 }
 
+// NewAgent проверяет наличие ресурсов у всех получателей и собирает агента с заданными интервалами и числом отправщиков.
 func NewAgent(
 	resourceManager ResourceManager,
 	metricGetters []MetricGetter,
@@ -83,6 +85,7 @@ func NewAgent(
 	}
 }
 
+// Run запускает сборщик и отправщики, блокируясь до отмены контекста и завершения рабочих горутин.
 func (a *Agent) Run(ctx context.Context) {
 	metricsQueue := make(chan metric.Metric)
 

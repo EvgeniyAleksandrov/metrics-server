@@ -11,16 +11,19 @@ import (
 	"go.uber.org/zap"
 )
 
+// Path извлекает тип, имя и значение обновляемой метрики из параметров URL.
 type Path struct {
 	logger interfaces.Logger
 }
 
+// NewPath создаёт парсер параметров пути с журналом для ошибок преобразования значений.
 func NewPath(logger interfaces.Logger) *Path {
 	return &Path{
 		logger: logger,
 	}
 }
 
+// Parse преобразует значение в float64 для gauge или int64 для counter и сообщает об ошибках формата.
 func (p *Path) Parse(req *http.Request) (*params.Update, error) {
 	id := req.PathValue("name")
 	mType := req.PathValue("method")

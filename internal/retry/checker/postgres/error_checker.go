@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// PGErrorChecker распознаёт ошибки PostgreSQL, для которых разрешён повтор операции.
 type PGErrorChecker struct {
 	pgErrorCodes map[string]struct{}
 }
@@ -30,6 +31,7 @@ func NewPGErrorChecker() *PGErrorChecker {
 	}
 }
 
+// ShouldRetry возвращает true только для ошибок PostgreSQL класса connection exception.
 func (c *PGErrorChecker) ShouldRetry(err error) bool {
 	if err == nil {
 		return false

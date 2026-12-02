@@ -10,6 +10,7 @@ import (
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
+// MemStorage хранит gauge- и counter-метрики в памяти и защищает доступ к ним мьютексом.
 type MemStorage struct {
 	gauge    map[string]float64
 	counters map[string]int64
@@ -17,6 +18,7 @@ type MemStorage struct {
 	mu sync.RWMutex
 }
 
+// NewMemStorage создаёт пустое хранилище в памяти.
 func NewMemStorage() *MemStorage {
 	return &MemStorage{
 		gauge:    make(map[string]float64),
@@ -24,6 +26,7 @@ func NewMemStorage() *MemStorage {
 	}
 }
 
+// SetGauge сохраняет новое абсолютное значение gauge.
 func (s *MemStorage) SetGauge(_ context.Context, gauge values.Gauge) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -44,6 +47,7 @@ func (s *MemStorage) SetGauges(_ context.Context, gauges []values.Gauge) error {
 	return nil
 }
 
+// AddCounter добавляет приращение к текущему значению counter.
 func (s *MemStorage) AddCounter(_ context.Context, counter values.Counter) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -68,6 +72,7 @@ func (s *MemStorage) Ping(_ context.Context) error {
 	return nil
 }
 
+// GetGauge возвращает значение gauge или ErrNotFoundElement, если метрика не найдена.
 func (s *MemStorage) GetGauge(_ context.Context, name string) (float64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -79,6 +84,7 @@ func (s *MemStorage) GetGauge(_ context.Context, name string) (float64, error) {
 	return 0, ErrNotFoundElement
 }
 
+// GetCounter возвращает значение counter или ErrNotFoundElement, если метрика не найдена.
 func (s *MemStorage) GetCounter(_ context.Context, name string) (int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

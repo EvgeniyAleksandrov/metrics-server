@@ -28,6 +28,7 @@ type Retrier interface {
 	Do(ctx context.Context, fn func() error) error
 }
 
+// Publisher отправляет метрики в сжатом JSON-запросе с поддержкой повторов и необязательной HMAC-подписи.
 type Publisher struct {
 	httpClient HTTPClient
 	translator Translator
@@ -35,6 +36,7 @@ type Publisher struct {
 	key        string
 }
 
+// NewPublisher собирает отправщика; непустой key включает HMAC-подпись сжатого тела запроса.
 func NewPublisher(httpClient HTTPClient, translator Translator, retrier Retrier, key string) *Publisher {
 	return &Publisher{
 		httpClient: httpClient,
@@ -44,6 +46,7 @@ func NewPublisher(httpClient HTTPClient, translator Translator, retrier Retrier,
 	}
 }
 
+// Publish отправляет метрику через retrier и возвращает ошибку после исчерпания попыток.
 func (p *Publisher) Publish(ctx context.Context, server string, m *Metric) error {
 	return p.retrier.Do(ctx, func() error {
 		return p.publish(server, m)

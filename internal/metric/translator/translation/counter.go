@@ -8,6 +8,7 @@ import (
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
+// Counter преобразует доменную counter-метрику в транспортную модель.
 type Counter struct{}
 
 func NewCounter() *Counter {
@@ -18,6 +19,7 @@ func (g *Counter) Type() metric.ValueType {
 	return metric.Counter
 }
 
+// Translate переносит значение counter в поле Delta транспортной модели.
 func (g *Counter) Translate(m *metric.Metric) (*models.Metrics, error) {
 	if m == nil {
 		return nil, ErrEmptyMetric

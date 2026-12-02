@@ -34,16 +34,19 @@ func (w *loggingResponseWriter) GetStatus() int {
 	return w.status
 }
 
+// Logging журналирует метод, URI, статус, размер и длительность каждого HTTP-запроса.
 type Logging struct {
 	logger interfaces.Logger
 }
 
+// NewLogging создаёт middleware с указанным журналом.
 func NewLogging(logger interfaces.Logger) *Logging {
 	return &Logging{
 		logger: logger,
 	}
 }
 
+// Do журналирует сведения о запросе и ответе после выполнения следующего хендлера.
 func (l *Logging) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		start := time.Now()
@@ -60,7 +63,7 @@ func (l *Logging) Do(handler http.Handler) http.Handler {
 			zap.String("method", req.Method),
 			zap.Int("responseCode", lResp.GetStatus()),
 			zap.Int("responseSize", lResp.GetSize()),
-			zap.Duration("responseTime", time.Now().Sub(start)),
+			zap.Duration("responseTime", time.Since(start)),
 		)
 	})
 }

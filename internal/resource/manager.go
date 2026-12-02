@@ -15,10 +15,12 @@ type Resource interface {
 	Get() any
 }
 
+// Manager хранит ресурсы по типу и обновляет их как единый набор.
 type Manager struct {
 	resources map[Type]Resource
 }
 
+// NewManager регистрирует ресурсы и паникует, если несколько из них имеют один тип.
 func NewManager(resources ...Resource) *Manager {
 	m := &Manager{
 		resources: make(map[Type]Resource),
@@ -35,6 +37,7 @@ func NewManager(resources ...Resource) *Manager {
 	return m
 }
 
+// Update обновляет все ресурсы и объединяет возникшие ошибки.
 func (u *Manager) Update() error {
 	var errs []error
 	for _, resource := range u.resources {
@@ -46,6 +49,7 @@ func (u *Manager) Update() error {
 	return errors.Join(errs...) // nil if len(errs) == nil
 }
 
+// Get возвращает ресурс указанного типа или ErrResourceNotFound, если он не зарегистрирован.
 func (u *Manager) Get(resourceType Type) (Resource, error) {
 	if resource, ok := u.resources[resourceType]; ok {
 		return resource, nil
