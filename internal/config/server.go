@@ -16,6 +16,7 @@ type Server struct {
 	Key           string `env:"KEY"`
 	AuditFile     string `env:"AUDIT_FILE"`
 	AuditURL      string `env:"AUDIT_URL"`
+	PprofEnabled  bool   `env:"PPROF_ENABLED"`
 }
 
 func ParseServerConfig() (*Server, error) {

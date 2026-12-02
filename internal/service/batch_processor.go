@@ -35,21 +35,22 @@ func NewBatchProcessor(batchMethods ...BatchMethod) *BatchProcessor {
 }
 
 func (p *BatchProcessor) UpdateBatch(ctx context.Context, updates []params.Update) error {
-	updateData := make(map[string][]params.Update)
-
+	counts := make(map[string]int, len(p.batchMethods))
 	for _, update := range updates {
-		mType := update.MType
-
-		_, ok := p.batchMethods[mType]
-		if !ok {
+		if _, ok := p.batchMethods[update.MType]; !ok {
 			return ErrUnsupportedProcessMethod
 		}
 
-		if _, ok := updateData[mType]; !ok {
-			updateData[mType] = make([]params.Update, 0)
-		}
+		counts[update.MType]++
+	}
 
-		updateData[mType] = append(updateData[mType], update)
+	updateData := make(map[string][]params.Update, len(counts))
+	for mType, count := range counts {
+		updateData[mType] = make([]params.Update, 0, count)
+	}
+
+	for _, update := range updates {
+		updateData[update.MType] = append(updateData[update.MType], update)
 	}
 
 	for mType, mUpdates := range updateData {

@@ -46,7 +46,52 @@ func TestParseServerConfigAuditEnvironmentOverridesFlags(t *testing.T) {
 	require.Equal(t, "http://env-audit.example/events", serverConfig.AuditURL)
 }
 
+func TestParseServerConfigPprofEnvironment(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		set   bool
+		want  bool
+	}{
+		{name: "default", want: false},
+		{name: "disabled", value: "false", set: true, want: false},
+		{name: "enabled", value: "true", set: true, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.set {
+				t.Setenv("PPROF_ENABLED", tt.value)
+			} else {
+				t.Setenv("PPROF_ENABLED", "")
+				require.NoError(t, os.Unsetenv("PPROF_ENABLED"))
+			}
+
+			serverConfig := parseServerConfig(t, nil)
+
+			require.Equal(t, tt.want, serverConfig.PprofEnabled)
+		})
+	}
+}
+
+func TestParseServerConfigInvalidPprofEnvironment(t *testing.T) {
+	t.Setenv("PPROF_ENABLED", "invalid")
+
+	_, err := parseServerConfigWithError(t, nil)
+
+	require.Error(t, err)
+}
+
 func parseServerConfig(t *testing.T, args []string) *config.Server {
+	t.Helper()
+
+	serverConfig, err := parseServerConfigWithError(t, args)
+	require.NoError(t, err)
+
+	return serverConfig
+}
+
+func parseServerConfigWithError(t *testing.T, args []string) (*config.Server, error) {
 	t.Helper()
 
 	originalCommandLine := flag.CommandLine
@@ -59,8 +104,5 @@ func parseServerConfig(t *testing.T, args []string) *config.Server {
 		os.Args = originalArgs
 	})
 
-	serverConfig, err := config.ParseServerConfig()
-	require.NoError(t, err)
-
-	return serverConfig
+	return config.ParseServerConfig()
 }
