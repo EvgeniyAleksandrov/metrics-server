@@ -169,7 +169,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_CorrectGaugeRequest_WriteOKStatus() {
 	processor := service.NewProcessor(method.NewGauge(memStorage, logger), method.NewCounter(memStorage, logger))
 
 	gaugeValue := float64(14.44)
-	req := s.buildRequestWithJson(models.Metrics{
+	req := s.buildRequestWithJSON(models.Metrics{
 		ID:    "ParamJSON1",
 		MType: "gauge",
 		Value: &gaugeValue,
@@ -195,7 +195,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_CorrectCounterRequest_WriteOKStatus() 
 	processor := service.NewProcessor(method.NewGauge(memStorage, logger), method.NewCounter(memStorage, logger))
 
 	delta := int64(44)
-	req := s.buildRequestWithJson(models.Metrics{
+	req := s.buildRequestWithJSON(models.Metrics{
 		ID:    "ParamJSON1",
 		MType: "counter",
 		Delta: &delta,
@@ -221,7 +221,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_InvalidRequest_WriteOKStatus() {
 	processor := service.NewProcessor(method.NewGauge(memStorage, logger), method.NewCounter(memStorage, logger))
 
 	gaugeValue := 44.1
-	req := s.buildRequestWithJson(models.Metrics{
+	req := s.buildRequestWithJSON(models.Metrics{
 		ID:    "ParamJSON1",
 		MType: "counter",
 		Value: &gaugeValue,
@@ -255,7 +255,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_SuccessfulRequest_PublishesAuditEvent(
 	})
 
 	gaugeValue := 14.44
-	req := s.buildRequestWithJson(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
+	req := s.buildRequestWithJSON(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
 	req.RemoteAddr = "192.168.0.42"
 	rec := httptest.NewRecorder()
 	before := time.Now().Unix()
@@ -303,7 +303,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_InvalidRequest_DoesNotPublishAuditEven
 	})
 
 	gaugeValue := 14.44
-	req := s.buildRequestWithJson(models.Metrics{ID: "Alloc", MType: models.Counter, Value: &gaugeValue})
+	req := s.buildRequestWithJSON(models.Metrics{ID: "Alloc", MType: models.Counter, Value: &gaugeValue})
 	rec := httptest.NewRecorder()
 	sut := handler.NewUpdate(processor, parserupdate.NewJSON(testMaxBytes), update.NewJSONWriter(), publisher, logger)
 
@@ -325,7 +325,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_ProcessingError_DoesNotPublishAuditEve
 	})
 
 	gaugeValue := 14.44
-	req := s.buildRequestWithJson(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
+	req := s.buildRequestWithJSON(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
 	rec := httptest.NewRecorder()
 	sut := handler.NewUpdate(processor, parserupdate.NewJSON(testMaxBytes), update.NewJSONWriter(), publisher, logger)
 
@@ -346,7 +346,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_AuditError_ReturnsSuccessAndLogsWarnin
 	})
 
 	gaugeValue := 14.44
-	req := s.buildRequestWithJson(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
+	req := s.buildRequestWithJSON(models.Metrics{ID: "Alloc", MType: models.Gauge, Value: &gaugeValue})
 	rec := httptest.NewRecorder()
 	sut := handler.NewUpdate(processor, parserupdate.NewJSON(testMaxBytes), update.NewJSONWriter(), publisher, logger)
 
@@ -380,7 +380,7 @@ func (s *UpdateSuite) buildRequestWithOutValue(name, method string) *http.Reques
 	return req
 }
 
-func (s *UpdateSuite) buildRequestWithJson(metric models.Metrics) *http.Request {
+func (s *UpdateSuite) buildRequestWithJSON(metric models.Metrics) *http.Request {
 	data, err := json.Marshal(metric)
 	s.Require().NoError(err)
 

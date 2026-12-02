@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	ContentTypeTextHtml        = "text/html"
+	ContentTypeTextHTML        = "text/html"
 	ContentTypeApplicationJSON = "application/json"
 	gzipWritersPoolSize        = 4
 )
@@ -58,7 +58,7 @@ func (c *Compression) Do(handler http.Handler) http.Handler {
 			newResponseSupportedTypeWriter(
 				oldResponseWriter,
 				resp,
-				ContentTypeTextHtml,
+				ContentTypeTextHTML,
 				ContentTypeApplicationJSON,
 			),
 			req,

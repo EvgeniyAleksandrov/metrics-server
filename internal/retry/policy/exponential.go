@@ -20,11 +20,7 @@ func NewExponentialBackOff(maxAttempt, step int) *ExponentialBackoff {
 }
 
 func (b *ExponentialBackoff) ShouldRetry(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	return true
+	return err != nil
 }
 
 func (b *ExponentialBackoff) Delay(attempt int) *time.Duration {
