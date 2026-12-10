@@ -3,17 +3,114 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config/db"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/middleware"
+	parserbatchupdate "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/parser/batch/update"
+	parserupdate "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/parser/update"
+	parservalue "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/parser/value"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/response/update"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/response/value"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/repository"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/checker/postgres"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/policy"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/service"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/service/method"
+	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/zap"
 )
 
+const maxRequestSize = 8 * 1024 * 1024
+
+// BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
+func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
+	storage, err := BuildStorage(ctx, serverConfig, logger)
+	if err != nil {
+		return nil, fmt.Errorf("build storage: %w", err)
+	}
+
+	counterMethod := method.NewCounter(storage, logger)
+	gaugeMethod := method.NewGauge(storage, logger)
+
+	processor := service.NewProcessor(gaugeMethod, counterMethod)
+	batchProcessor := service.NewBatchProcessor(gaugeMethod, counterMethod)
+	auditPublisher := buildAuditPublisher(serverConfig)
+
+	jsonValueHandler := handler.NewValue(processor, parservalue.NewJSON(maxRequestSize), value.NewJSONWriter())
+	pathValueHandler := handler.NewValue(processor, parservalue.NewPath(), value.NewValueWriter())
+	jsonUpdateHandler := handler.NewUpdate(
+		processor,
+		parserupdate.NewJSON(maxRequestSize),
+		update.NewJSONWriter(),
+		auditPublisher,
+		logger,
+	)
+	pathUpdateHandler := handler.NewUpdate(
+		processor,
+		parserupdate.NewPath(logger),
+		update.NewValueWriter(),
+		auditPublisher,
+		logger,
+	)
+	jsonUpdateBatchHandler := handler.NewUpdateBatch(
+		batchProcessor,
+		parserbatchupdate.NewJSON(maxRequestSize),
+		update.NewJSONWriter(),
+		auditPublisher,
+		logger,
+	)
+
+	router := chi.NewRouter()
+
+	if serverConfig.Key != "" {
+		router.Use(middleware.NewHashing(logger, serverConfig.Key).Do)
+	}
+	router.Use(middleware.NewCompression(logger).Do)
+	router.Use(middleware.NewLogging(logger).Do)
+
+	router.Get("/", handler.NewRoot(processor).ServeHTTP)
+	router.Get("/ping", handler.NewPing(storage, logger).ServeHTTP)
+	router.Get("/ping/", handler.NewPing(storage, logger).ServeHTTP)
+
+	router.Post("/value/", jsonValueHandler.ServeHTTP)
+	router.Post("/value", jsonValueHandler.ServeHTTP)
+	router.Post("/update/", jsonUpdateHandler.ServeHTTP)
+	router.Post("/update", jsonUpdateHandler.ServeHTTP)
+	router.Post("/updates/", jsonUpdateBatchHandler.ServeHTTP)
+	router.Post("/updates", jsonUpdateBatchHandler.ServeHTTP)
+
+	router.Post("/update/{method}/{name}/{value}", pathUpdateHandler.ServeHTTP)
+	router.Get("/value/{method}/{name}", pathValueHandler.ServeHTTP)
+
+	server := &Server{
+		httpServer: &http.Server{
+			Addr:    serverConfig.Address,
+			Handler: router,
+		},
+		storage: storage,
+		logger:  logger,
+	}
+
+	if serverConfig.PprofEnabled {
+		pprofRouter := chi.NewRouter()
+		pprofRouter.Mount("/debug", chimiddleware.Profiler())
+		server.pprofServer = &http.Server{
+			Addr:    serverConfig.PprofAddress,
+			Handler: pprofRouter,
+		}
+	}
+
+	return server, nil
+}
+
+// BuildStorage выбирает PostgreSQL при заданном DSN, иначе создаёт файловую обёртку над хранилищем в памяти.
 func BuildStorage(
 	ctx context.Context,
 	serverConfig *config.Server,
@@ -51,4 +148,16 @@ func BuildStorage(
 	}
 
 	return fileStorage, nil
+}
+
+func buildAuditPublisher(serverConfig *config.Server) *audit.Publisher {
+	observers := make([]audit.Observer, 0, 2)
+	if serverConfig.AuditFile != "" {
+		observers = append(observers, audit.NewFileObserver(serverConfig.AuditFile))
+	}
+	if serverConfig.AuditURL != "" {
+		observers = append(observers, audit.NewHTTPObserver(serverConfig.AuditURL))
+	}
+
+	return audit.NewPublisher(observers...)
 }

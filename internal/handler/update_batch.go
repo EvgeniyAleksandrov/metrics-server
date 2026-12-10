@@ -26,27 +26,33 @@ type UpdateBatchResponseWriter interface {
 	WriteBody(resp http.ResponseWriter) error
 }
 
+// UpdateBatch обрабатывает пакетное обновление метрик и публикует общее событие аудита после успешной записи.
 type UpdateBatch struct {
 	metricProcessor UpdateBatchMetricProcessor
 	requestParser   UpdateBatchParamsParser
 	responseWriter  UpdateBatchResponseWriter
+	auditPublisher  AuditEventPublisher
 	logger          interfaces.Logger
 }
 
+// NewUpdateBatch собирает хендлер пакетного обновления с выбранными форматами запроса и ответа.
 func NewUpdateBatch(
 	batchMetricProcessor UpdateBatchMetricProcessor,
 	requestParser UpdateBatchParamsParser,
 	responseWriter UpdateBatchResponseWriter,
+	auditPublisher AuditEventPublisher,
 	logger interfaces.Logger,
 ) *UpdateBatch {
 	return &UpdateBatch{
 		metricProcessor: batchMetricProcessor,
 		requestParser:   requestParser,
 		responseWriter:  responseWriter,
+		auditPublisher:  auditPublisher,
 		logger:          logger,
 	}
 }
 
+// ServeHTTP обновляет пакет метрик и после успеха отправляет событие аудита, не меняя ответ при ошибке доставки события.
 func (b *UpdateBatch) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 	b.responseWriter.WriteHeaders(resp)
 
@@ -81,6 +87,16 @@ func (b *UpdateBatch) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 		b.responseWriter.WriteError(resp, "Processing request failed", http.StatusInternalServerError)
 
 		return
+	}
+
+	metricNames := make([]string, len(updateParams))
+	for i, updateParam := range updateParams {
+		metricNames[i] = updateParam.ID
+	}
+
+	event := newAuditEvent(req, metricNames)
+	if err := b.auditPublisher.Notify(updateContext, event); err != nil {
+		b.logger.Warn("Audit event publishing failed", zap.Error(err))
 	}
 
 	if err := b.responseWriter.WriteBody(resp); err != nil {

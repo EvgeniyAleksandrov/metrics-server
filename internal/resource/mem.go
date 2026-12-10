@@ -6,6 +6,7 @@ import (
 
 const MemoryType Type = "memory"
 
+// Memory хранит последний снимок статистики памяти Go.
 type Memory struct {
 	memStat runtime.MemStats
 }
@@ -24,6 +25,7 @@ func (m *Memory) Get() any {
 	return m.memStat
 }
 
+// Update обновляет снимок через runtime.ReadMemStats.
 func (m *Memory) Update() error {
 	runtime.ReadMemStats(&m.memStat)
 	return nil

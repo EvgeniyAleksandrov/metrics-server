@@ -6,6 +6,7 @@ import (
 
 const RandomType Type = "random"
 
+// Random хранит случайное значение, обновляемое в каждом цикле опроса.
 type Random struct {
 	randValue float64
 }
@@ -24,6 +25,7 @@ func (r *Random) Type() Type {
 	return RandomType
 }
 
+// Update заменяет сохранённое значение новым случайным числом.
 func (r *Random) Update() error {
 	r.randValue = rand.Float64()
 	return nil

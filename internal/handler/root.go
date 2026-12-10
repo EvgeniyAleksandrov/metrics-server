@@ -16,11 +16,13 @@ type AllMetricsProcessor interface {
 	GetAll(ctx context.Context) (map[string]map[string]string, error)
 }
 
+// Root отображает все сохранённые метрики на HTML-странице.
 type Root struct {
 	processor AllMetricsProcessor
 	tmpl      *template.Template
 }
 
+// NewRoot создаёт хендлер главной страницы с HTML-шаблоном из встроенных файлов.
 func NewRoot(processor AllMetricsProcessor) *Root {
 	return &Root{
 		processor: processor,
@@ -28,6 +30,7 @@ func NewRoot(processor AllMetricsProcessor) *Root {
 	}
 }
 
+// ServeHTTP отдаёт HTML со всеми метриками или ответ 500 при ошибке загрузки данных.
 func (v *Root) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 	res.Header().Set("Content-Type", "text/html")
 

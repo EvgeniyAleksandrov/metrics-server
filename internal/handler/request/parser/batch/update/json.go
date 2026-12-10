@@ -14,10 +14,12 @@ import (
 
 var ErrInvalidRequest = errors.New("invalid request")
 
+// JSON разбирает массив обновлений и проверяет обязательные поля каждой метрики.
 type JSON struct {
 	maxBytes int64
 }
 
+// NewJSON ограничивает размер тела значением maxBytes и паникует при неположительном лимите.
 func NewJSON(maxBytes int64) *JSON {
 	if maxBytes <= 0 {
 		panic("MaxBytes must be more than 0")
@@ -28,6 +30,7 @@ func NewJSON(maxBytes int64) *JSON {
 	}
 }
 
+// Parse декодирует массив обновлений и отклоняет неизвестные типы или отсутствующие значения.
 func (p *JSON) Parse(r *http.Request) ([]params.Update, error) {
 	if r == nil || r.Body == nil {
 		return nil, ErrInvalidRequest

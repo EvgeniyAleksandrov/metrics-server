@@ -11,33 +11,37 @@ import (
 )
 
 const (
-	ContentTypeTextHtml        = "text/html"
+	ContentTypeTextHTML        = "text/html"
 	ContentTypeApplicationJSON = "application/json"
+	gzipWritersPoolSize        = 4
 )
 
+// Compression распаковывает gzip-запросы и сжимает HTML- и JSON-ответы для клиентов с поддержкой gzip.
 type Compression struct {
-	logger interfaces.Logger
+	logger      interfaces.Logger
+	gzipWriters chan *gzip.Writer
 }
 
+// NewCompression создаёт gzip-middleware с небольшим пулом переиспользуемых writer.
 func NewCompression(logger interfaces.Logger) *Compression {
 	return &Compression{
-		logger: logger,
+		logger:      logger,
+		gzipWriters: make(chan *gzip.Writer, gzipWritersPoolSize),
 	}
 }
 
+// Do добавляет обработку gzip перед вызовом следующего хендлера.
 func (c *Compression) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
 		oldResponseWriter := resp
 
 		if c.isAcceptEncoding(req) {
-			gzipWriter, err := gzip.NewWriterLevel(resp, gzip.BestSpeed)
-			if err != nil {
-				c.logger.Warn("Invalid compression data", zap.Error(err))
-				http.Error(resp, "Invalid encoding data", http.StatusInternalServerError)
-				return
-			}
+			gzipWriter := c.getGzipWriter(resp)
 
-			defer gzipWriter.Close()
+			defer func() {
+				_ = gzipWriter.Close()
+				c.putGzipWriter(gzipWriter)
+			}()
 
 			oldResponseWriter = newCompressWriter(resp, gzipWriter)
 		}
@@ -57,12 +61,32 @@ func (c *Compression) Do(handler http.Handler) http.Handler {
 			newResponseSupportedTypeWriter(
 				oldResponseWriter,
 				resp,
-				ContentTypeTextHtml,
+				ContentTypeTextHTML,
 				ContentTypeApplicationJSON,
 			),
 			req,
 		)
 	})
+}
+
+func (c *Compression) getGzipWriter(destination io.Writer) *gzip.Writer {
+	select {
+	case writer := <-c.gzipWriters:
+		writer.Reset(destination)
+		return writer
+	default:
+		writer, _ := gzip.NewWriterLevel(destination, gzip.BestSpeed)
+		return writer
+	}
+}
+
+func (c *Compression) putGzipWriter(writer *gzip.Writer) {
+	writer.Reset(io.Discard)
+
+	select {
+	case c.gzipWriters <- writer:
+	default:
+	}
 }
 
 func (c *Compression) isAcceptEncoding(req *http.Request) bool {

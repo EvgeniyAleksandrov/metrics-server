@@ -1,40 +1,108 @@
-build-server:
-	go build -o .\bin\server.exe .\cmd\server\main.go
+BIN_DIR := ./bin
+SERVER_BIN := $(BIN_DIR)/server
+AGENT_BIN := $(BIN_DIR)/agent
+METRICTEST_BIN := $(BIN_DIR)/metricstest
+METRICTEST_RELEASE := latest
+METRICTEST_REPOSITORY := practicum-go-resources/go-autotests
+METRICTEST_OS := $(shell go env GOOS)
+METRICTEST_ARCH := $(shell go env GOARCH)
+METRICTEST_URL := https://github.com/$(METRICTEST_REPOSITORY)/releases/$(METRICTEST_RELEASE)/download/metricstest-$(METRICTEST_OS)-$(METRICTEST_ARCH)
+GOIMPORTS_VERSION := v0.53.0
+GOIMPORTS_BIN := $(BIN_DIR)/goimports-$(GOIMPORTS_VERSION)
+PPROF_URL ?= http://localhost:6060/debug/pprof/heap
+PROFILE_HEAP_FILE := ./profiles/heap.pprof
+DATABASE_DSN ?= postgres://postgres:123456@localhost:5432/test?sslmode=disable
+COVERAGE_FILE := coverage.out
 
-build-agent:
-	go build -o .\bin\agent.exe .\cmd\agent\main.go
 
+.PHONY: build-server
+build-server: | $(BIN_DIR)
+	go build -o $(SERVER_BIN) ./cmd/server/main.go
+
+
+.PHONY: build-agent
+build-agent: | $(BIN_DIR)
+	go build -o $(AGENT_BIN) ./cmd/agent/main.go
+
+
+.PHONY: start-autotest
 start-autotest: metrictest build-server
-	.\bin\metricstest -test.v -test.run=^TestIteration1$ -binary-path=.\bin\server.exe
+	$(METRICTEST_BIN) -test.v -test.run='^TestIteration1$$' -binary-path=$(SERVER_BIN)
+
+.PHONY: metrictest
+metrictest: $(METRICTEST_BIN)
+
+$(METRICTEST_BIN): | $(BIN_DIR)
+	curl --fail --location --output "$@" "$(METRICTEST_URL)"
+	chmod +x "$@"
 
 
-metrictest: bin
-	curl -L -o ./bin/metricstest.exe https://github.com/Yandex-Practicum/go-autotests/releases/download/v0.13.4/metricstest-windows-amd64.exe
+$(BIN_DIR):
+	mkdir -p "$@"
 
-bin:
-	rd /s /q .\bin
-	mkdir .\bin
 
+.PHONY: run-server
 run-server:
-	go run .\cmd\server\main.go
+	go run ./cmd/server/main.go
 
+
+.PHONY: run-server-profiler
+run-server-profiler:
+	PPROF_ENABLED=true go run ./cmd/server/main.go
+
+
+.PHONY: profile-heap
+profile-heap:
+	mkdir -p ./profiles
+	curl --fail --output "$(PROFILE_HEAP_FILE)" "$(PPROF_URL)"
+
+
+.PHONY: run-server-with-db
 run-server-with-db:
-	go run .\cmd\server\main.go -d "postgres://postgres:123456@localhost:5432/test?sslmode=disable"
+	go run ./cmd/server/main.go -d "$(DATABASE_DSN)"
 
+
+.PHONY: run-agent
 run-agent:
-	go run .\cmd\agent\main.go
+	go run ./cmd/agent/main.go
 
+
+.PHONY: test
 test:
 	go test ./...
 
-test-cover:
-	go test ./... -coverprofile=coverage.out
-	go tool cover -func=coverage.out
 
+.PHONY: test-cover
+test-cover:
+	go test ./... -coverprofile="$(COVERAGE_FILE)"
+	go tool cover -func="$(COVERAGE_FILE)"
+
+
+.PHONY: generate
 generate: mockgen
 	go generate ./...
 
-mockgen:
-	@where.exe mockgen >nul 2>&1 || go install go.uber.org/mock/mockgen@latest
 
-create-migration:
+.PHONY: mockgen
+mockgen:
+	@command -v mockgen >/dev/null 2>&1 || go install go.uber.org/mock/mockgen@latest
+
+.PHONY: fmt
+fmt: gofmt goimports
+
+.PHONY: gofmt
+gofmt:
+	gofmt -w .
+
+
+.PHONY: goimports
+goimports: install-goimports
+	$(GOIMPORTS_BIN) -w .
+
+
+.PHONY: install-goimports
+install-goimports: | $(BIN_DIR)
+	@if [ ! -x "$(GOIMPORTS_BIN)" ]; then \
+		GOBIN="$(abspath $(BIN_DIR))" go install golang.org/x/tools/cmd/goimports@$(GOIMPORTS_VERSION); \
+		mv "$(BIN_DIR)/goimports" "$(GOIMPORTS_BIN)"; \
+	fi

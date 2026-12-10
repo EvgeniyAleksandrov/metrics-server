@@ -7,11 +7,13 @@ import "time"
 //	Delay(attempt int) *time.Duration
 //}
 
+// ExponentialBackoff задаёт линейно растущую задержку и ограничивает число попыток.
 type ExponentialBackoff struct {
 	maxAttempt int
 	step       int
 }
 
+// NewExponentialBackOff задаёт максимальное число попыток и шаг задержки в секундах.
 func NewExponentialBackOff(maxAttempt, step int) *ExponentialBackoff {
 	return &ExponentialBackoff{
 		maxAttempt: maxAttempt,
@@ -20,13 +22,10 @@ func NewExponentialBackOff(maxAttempt, step int) *ExponentialBackoff {
 }
 
 func (b *ExponentialBackoff) ShouldRetry(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	return true
+	return err != nil
 }
 
+// Delay возвращает задержку для попытки или nil, когда исчерпан maxAttempt.
 func (b *ExponentialBackoff) Delay(attempt int) *time.Duration {
 	if attempt > b.maxAttempt {
 		return nil

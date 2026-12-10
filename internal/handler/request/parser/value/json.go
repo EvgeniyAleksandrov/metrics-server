@@ -10,10 +10,12 @@ import (
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
+// JSONParams извлекает идентификатор и тип запрашиваемой метрики из JSON-тела.
 type JSONParams struct {
 	maxBytes int64
 }
 
+// NewJSON ограничивает размер тела значением maxBytes и паникует при неположительном лимите.
 func NewJSON(maxBytes int64) *JSONParams {
 	if maxBytes <= 0 {
 		panic("MaxBytes must be more than 0")
@@ -24,6 +26,7 @@ func NewJSON(maxBytes int64) *JSONParams {
 	}
 }
 
+// Parse декодирует JSON-запрос и возвращает параметры поиска метрики.
 func (p *JSONParams) Parse(r *http.Request) (*params.Value, error) {
 	if r == nil || r.Body == nil {
 		return nil, handler.ErrInvalidParams
