@@ -28,7 +28,7 @@ func main() {
 		panic(fmt.Sprintf("Can't create interfaces: %s", err.Error()))
 	}
 
-	defer logger.Sync()
+	defer func() { _ = logger.Sync() }()
 
 	agentConfig, err := config.ParseAgentConfig()
 	if err != nil {

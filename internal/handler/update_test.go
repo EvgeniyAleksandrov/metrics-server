@@ -360,7 +360,7 @@ func (s *UpdateSuite) TestUpdateJSONValue_AuditError_ReturnsSuccessAndLogsWarnin
 // HELPERS
 
 func (s *UpdateSuite) buildRequestWithPathParams(name, method, value string) *http.Request {
-	req, err := http.NewRequest(http.MethodPost, "", nil)
+	req, err := http.NewRequestWithContext(s.ctx, http.MethodPost, "", nil)
 	s.Require().NoError(err)
 
 	req.SetPathValue("name", name)

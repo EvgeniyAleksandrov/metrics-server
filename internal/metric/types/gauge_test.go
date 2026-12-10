@@ -10,8 +10,8 @@ import (
 func TestGaugeFromString(t *testing.T) {
 	testCases := map[string]struct {
 		s          string
-		want       types.Gauge
 		errContent string
+		want       types.Gauge
 	}{
 		"StringWithIntNumber": {
 			s:    "123",

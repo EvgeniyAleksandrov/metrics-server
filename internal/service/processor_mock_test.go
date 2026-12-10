@@ -19,9 +19,9 @@ import (
 
 // MockMethod is a fake of Method interface.
 type MockMethod struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockMethodMockRecorder
-	isgomock struct{}
 }
 
 // MockMethodMockRecorder is the fake recorder for MockMethod.

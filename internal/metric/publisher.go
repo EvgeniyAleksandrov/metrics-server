@@ -49,12 +49,12 @@ func NewPublisher(httpClient HTTPClient, translator Translator, retrier Retrier,
 // Publish отправляет метрику через retrier и возвращает ошибку после исчерпания попыток.
 func (p *Publisher) Publish(ctx context.Context, server string, m *Metric) error {
 	return p.retrier.Do(ctx, func() error {
-		return p.publish(server, m)
+		return p.publish(ctx, server, m)
 	})
 }
 
-func (p *Publisher) publish(server string, m *Metric) error {
-	req, err := p.buildUpdateRequest(server, m)
+func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error {
+	req, err := p.buildUpdateRequest(ctx, server, m)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
@@ -70,7 +70,7 @@ func (p *Publisher) publish(server string, m *Metric) error {
 		return fmt.Errorf("empty response")
 	}
 
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("publishing err with status %s: %w", res.Status, ErrNotPublished)
@@ -79,7 +79,7 @@ func (p *Publisher) publish(server string, m *Metric) error {
 	return nil
 }
 
-func (p *Publisher) buildUpdateRequest(server string, m *Metric) (*http.Request, error) {
+func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Metric) (*http.Request, error) {
 	jsonData, err := p.buildJSON(m)
 	if err != nil {
 		return nil, fmt.Errorf("build json data: %w", err)
@@ -89,15 +89,16 @@ func (p *Publisher) buildUpdateRequest(server string, m *Metric) (*http.Request,
 
 	gzWriter := gzip.NewWriter(&byteBuffer)
 
-	if _, err := gzWriter.Write(jsonData); err != nil {
-		return nil, fmt.Errorf("gzip write data: %w", err)
+	if _, writeErr := gzWriter.Write(jsonData); writeErr != nil {
+		return nil, fmt.Errorf("gzip write data: %w", writeErr)
 	}
 
-	if err := gzWriter.Close(); err != nil {
-		return nil, fmt.Errorf("close gzip writer: %w", err)
+	if closeErr := gzWriter.Close(); closeErr != nil {
+		return nil, fmt.Errorf("close gzip writer: %w", closeErr)
 	}
 
-	req, err := http.NewRequest(
+	req, err := http.NewRequestWithContext(
+		ctx,
 		http.MethodPost,
 		fmt.Sprintf("http://%s/update/", server),
 		bytes.NewReader(byteBuffer.Bytes()),

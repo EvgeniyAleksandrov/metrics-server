@@ -37,8 +37,7 @@ func (c *PGErrorChecker) ShouldRetry(err error) bool {
 		return false
 	}
 
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		if len(pgErr.Code) < 2 {
 			return false
 		}

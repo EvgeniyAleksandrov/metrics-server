@@ -18,9 +18,9 @@ import (
 
 // MockResource is a fake of Resource interface.
 type MockResource struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockResourceMockRecorder
-	isgomock struct{}
 }
 
 // MockResourceMockRecorder is the fake recorder for MockResource.

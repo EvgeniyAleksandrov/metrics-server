@@ -20,9 +20,9 @@ import (
 
 // MockUpdateMetricProcessor is a fake of UpdateMetricProcessor interface.
 type MockUpdateMetricProcessor struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockUpdateMetricProcessorMockRecorder
-	isgomock struct{}
 }
 
 // MockUpdateMetricProcessorMockRecorder is the fake recorder for MockUpdateMetricProcessor.
@@ -58,9 +58,9 @@ func (mr *MockUpdateMetricProcessorMockRecorder) Update(ctx, updateParams any) *
 
 // MockUpdateParamsParser is a fake of UpdateParamsParser interface.
 type MockUpdateParamsParser struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockUpdateParamsParserMockRecorder
-	isgomock struct{}
 }
 
 // MockUpdateParamsParserMockRecorder is the fake recorder for MockUpdateParamsParser.
@@ -97,9 +97,9 @@ func (mr *MockUpdateParamsParserMockRecorder) Parse(req any) *gomock.Call {
 
 // MockUpdateResponseWriter is a fake of UpdateResponseWriter interface.
 type MockUpdateResponseWriter struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockUpdateResponseWriterMockRecorder
-	isgomock struct{}
 }
 
 // MockUpdateResponseWriterMockRecorder is the fake recorder for MockUpdateResponseWriter.

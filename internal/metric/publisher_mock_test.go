@@ -21,9 +21,9 @@ import (
 
 // MockHTTPClient is a fake of HTTPClient interface.
 type MockHTTPClient struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockHTTPClientMockRecorder
-	isgomock struct{}
 }
 
 // MockHTTPClientMockRecorder is the fake recorder for MockHTTPClient.
@@ -60,9 +60,9 @@ func (mr *MockHTTPClientMockRecorder) Do(req any) *gomock.Call {
 
 // MockTranslator is a fake of Translator interface.
 type MockTranslator struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockTranslatorMockRecorder
-	isgomock struct{}
 }
 
 // MockTranslatorMockRecorder is the fake recorder for MockTranslator.
@@ -99,9 +99,9 @@ func (mr *MockTranslatorMockRecorder) Translate(m any) *gomock.Call {
 
 // MockRetrier is a fake of Retrier interface.
 type MockRetrier struct {
+	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockRetrierMockRecorder
-	isgomock struct{}
 }
 
 // MockRetrierMockRecorder is the fake recorder for MockRetrier.

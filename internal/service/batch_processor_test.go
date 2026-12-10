@@ -72,7 +72,7 @@ func BenchmarkBatchProcessorUpdateBatch(b *testing.B) {
 	sut := service.NewBatchProcessor(gauge, counter)
 
 	updates := make([]params.Update, 0, 100)
-	for i := 0; i < 50; i++ {
+	for i := range 50 {
 		updates = append(updates,
 			params.Update{ID: fmt.Sprintf("gauge_%d", i), MType: models.Gauge},
 			params.Update{ID: fmt.Sprintf("counter_%d", i), MType: models.Counter},

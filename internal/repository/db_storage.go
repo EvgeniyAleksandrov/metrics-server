@@ -97,7 +97,7 @@ func (s *DBStorage) setGauges(ctx context.Context, gauges []values.Gauge) error 
 		return fmt.Errorf("create transaction: %w", err)
 	}
 
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	stmt, err := tx.PrepareContext(ctx, insertGaugeSQL)
 	if err != nil {
@@ -151,7 +151,7 @@ func (s *DBStorage) addCounters(ctx context.Context, counters []values.Counter) 
 		return fmt.Errorf("create transaction: %w", err)
 	}
 
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	stmt, err := tx.PrepareContext(ctx, insertCounterSQL)
 	if err != nil {
