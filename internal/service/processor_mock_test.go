@@ -10,6 +10,7 @@
 package service_test
 
 import (
+	context "context"
 	reflect "reflect"
 
 	params "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/params"
@@ -17,19 +18,19 @@ import (
 	gomock "go.uber.org/mock/gomock"
 )
 
-// MockMethod is a fake of Method interface.
+// MockMethod is a mock of Method interface.
 type MockMethod struct {
-	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockMethodMockRecorder
+	isgomock struct{}
 }
 
-// MockMethodMockRecorder is the fake recorder for MockMethod.
+// MockMethodMockRecorder is the mock recorder for MockMethod.
 type MockMethodMockRecorder struct {
 	mock *MockMethod
 }
 
-// NewMockMethod creates a new fake instance.
+// NewMockMethod creates a new mock instance.
 func NewMockMethod(ctrl *gomock.Controller) *MockMethod {
 	mock := &MockMethod{ctrl: ctrl}
 	mock.recorder = &MockMethodMockRecorder{mock}
@@ -42,33 +43,33 @@ func (m *MockMethod) EXPECT() *MockMethodMockRecorder {
 }
 
 // Get mocks base method.
-func (m *MockMethod) Get(name string) (*models.Metrics, error) {
+func (m *MockMethod) Get(ctx context.Context, name string) (*models.Metrics, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Get", name)
+	ret := m.ctrl.Call(m, "Get", ctx, name)
 	ret0, _ := ret[0].(*models.Metrics)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Get indicates an expected call of Get.
-func (mr *MockMethodMockRecorder) Get(name any) *gomock.Call {
+func (mr *MockMethodMockRecorder) Get(ctx, name any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockMethod)(nil).Get), name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockMethod)(nil).Get), ctx, name)
 }
 
 // GetAll mocks base method.
-func (m *MockMethod) GetAll() (map[string]string, error) {
+func (m *MockMethod) GetAll(ctx context.Context) (map[string]string, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetAll")
+	ret := m.ctrl.Call(m, "GetAll", ctx)
 	ret0, _ := ret[0].(map[string]string)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetAll indicates an expected call of GetAll.
-func (mr *MockMethodMockRecorder) GetAll() *gomock.Call {
+func (mr *MockMethodMockRecorder) GetAll(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAll", reflect.TypeOf((*MockMethod)(nil).GetAll))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAll", reflect.TypeOf((*MockMethod)(nil).GetAll), ctx)
 }
 
 // GetType mocks base method.
@@ -86,15 +87,15 @@ func (mr *MockMethodMockRecorder) GetType() *gomock.Call {
 }
 
 // Update mocks base method.
-func (m *MockMethod) Update(update params.Update) error {
+func (m *MockMethod) Update(ctx context.Context, update params.Update) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Update", update)
+	ret := m.ctrl.Call(m, "Update", ctx, update)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // Update indicates an expected call of Update.
-func (mr *MockMethodMockRecorder) Update(update any) *gomock.Call {
+func (mr *MockMethodMockRecorder) Update(ctx, update any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockMethod)(nil).Update), update)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockMethod)(nil).Update), ctx, update)
 }

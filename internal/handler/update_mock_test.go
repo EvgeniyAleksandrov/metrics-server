@@ -14,23 +14,24 @@ import (
 	http "net/http"
 	reflect "reflect"
 
+	audit "github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	params "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/params"
 	gomock "go.uber.org/mock/gomock"
 )
 
-// MockUpdateMetricProcessor is a fake of UpdateMetricProcessor interface.
+// MockUpdateMetricProcessor is a mock of UpdateMetricProcessor interface.
 type MockUpdateMetricProcessor struct {
-	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockUpdateMetricProcessorMockRecorder
+	isgomock struct{}
 }
 
-// MockUpdateMetricProcessorMockRecorder is the fake recorder for MockUpdateMetricProcessor.
+// MockUpdateMetricProcessorMockRecorder is the mock recorder for MockUpdateMetricProcessor.
 type MockUpdateMetricProcessorMockRecorder struct {
 	mock *MockUpdateMetricProcessor
 }
 
-// NewMockUpdateMetricProcessor creates a new fake instance.
+// NewMockUpdateMetricProcessor creates a new mock instance.
 func NewMockUpdateMetricProcessor(ctrl *gomock.Controller) *MockUpdateMetricProcessor {
 	mock := &MockUpdateMetricProcessor{ctrl: ctrl}
 	mock.recorder = &MockUpdateMetricProcessorMockRecorder{mock}
@@ -56,19 +57,57 @@ func (mr *MockUpdateMetricProcessorMockRecorder) Update(ctx, updateParams any) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockUpdateMetricProcessor)(nil).Update), ctx, updateParams)
 }
 
-// MockUpdateParamsParser is a fake of UpdateParamsParser interface.
-type MockUpdateParamsParser struct {
-	isgomock struct{}
+// MockAuditEventPublisher is a mock of AuditEventPublisher interface.
+type MockAuditEventPublisher struct {
 	ctrl     *gomock.Controller
-	recorder *MockUpdateParamsParserMockRecorder
+	recorder *MockAuditEventPublisherMockRecorder
+	isgomock struct{}
 }
 
-// MockUpdateParamsParserMockRecorder is the fake recorder for MockUpdateParamsParser.
+// MockAuditEventPublisherMockRecorder is the mock recorder for MockAuditEventPublisher.
+type MockAuditEventPublisherMockRecorder struct {
+	mock *MockAuditEventPublisher
+}
+
+// NewMockAuditEventPublisher creates a new mock instance.
+func NewMockAuditEventPublisher(ctrl *gomock.Controller) *MockAuditEventPublisher {
+	mock := &MockAuditEventPublisher{ctrl: ctrl}
+	mock.recorder = &MockAuditEventPublisherMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockAuditEventPublisher) EXPECT() *MockAuditEventPublisherMockRecorder {
+	return m.recorder
+}
+
+// Notify mocks base method.
+func (m *MockAuditEventPublisher) Notify(ctx context.Context, event audit.Event) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Notify", ctx, event)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Notify indicates an expected call of Notify.
+func (mr *MockAuditEventPublisherMockRecorder) Notify(ctx, event any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Notify", reflect.TypeOf((*MockAuditEventPublisher)(nil).Notify), ctx, event)
+}
+
+// MockUpdateParamsParser is a mock of UpdateParamsParser interface.
+type MockUpdateParamsParser struct {
+	ctrl     *gomock.Controller
+	recorder *MockUpdateParamsParserMockRecorder
+	isgomock struct{}
+}
+
+// MockUpdateParamsParserMockRecorder is the mock recorder for MockUpdateParamsParser.
 type MockUpdateParamsParserMockRecorder struct {
 	mock *MockUpdateParamsParser
 }
 
-// NewMockUpdateParamsParser creates a new fake instance.
+// NewMockUpdateParamsParser creates a new mock instance.
 func NewMockUpdateParamsParser(ctrl *gomock.Controller) *MockUpdateParamsParser {
 	mock := &MockUpdateParamsParser{ctrl: ctrl}
 	mock.recorder = &MockUpdateParamsParserMockRecorder{mock}
@@ -95,19 +134,19 @@ func (mr *MockUpdateParamsParserMockRecorder) Parse(req any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Parse", reflect.TypeOf((*MockUpdateParamsParser)(nil).Parse), req)
 }
 
-// MockUpdateResponseWriter is a fake of UpdateResponseWriter interface.
+// MockUpdateResponseWriter is a mock of UpdateResponseWriter interface.
 type MockUpdateResponseWriter struct {
-	isgomock struct{}
 	ctrl     *gomock.Controller
 	recorder *MockUpdateResponseWriterMockRecorder
+	isgomock struct{}
 }
 
-// MockUpdateResponseWriterMockRecorder is the fake recorder for MockUpdateResponseWriter.
+// MockUpdateResponseWriterMockRecorder is the mock recorder for MockUpdateResponseWriter.
 type MockUpdateResponseWriterMockRecorder struct {
 	mock *MockUpdateResponseWriter
 }
 
-// NewMockUpdateResponseWriter creates a new fake instance.
+// NewMockUpdateResponseWriter creates a new mock instance.
 func NewMockUpdateResponseWriter(ctrl *gomock.Controller) *MockUpdateResponseWriter {
 	mock := &MockUpdateResponseWriter{ctrl: ctrl}
 	mock.recorder = &MockUpdateResponseWriterMockRecorder{mock}
