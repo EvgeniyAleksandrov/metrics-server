@@ -63,6 +63,24 @@ type Sample struct{ Value int }
 	}
 }
 
+func TestValidateRejectsInvalidSourceWithEmptyPlan(t *testing.T) {
+	dir := makeFixture(t, map[string]string{
+		"alpha/alpha.go": `package alpha
+
+type Sample struct{}
+
+func UseSample(sample *Sample) {
+	sample.Reset()
+}
+`,
+	})
+
+	err := NewValidator(loader.NewLoader()).Validate(dir, planner.Plan{})
+	if err == nil {
+		t.Fatal("validation succeeded for invalid source")
+	}
+}
+
 func makeFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 

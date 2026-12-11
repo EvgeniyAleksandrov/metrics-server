@@ -24,18 +24,19 @@ func NewValidator(loader PackageLoader) *Validator {
 
 // Validate проверяет все запланированные файлы через overlay.
 func (v *Validator) Validate(dir string, plan planner.Plan) error {
-	if len(plan.Files) == 0 {
-		return nil
-	}
-
 	overlay := make(map[string][]byte, len(plan.Files))
 	for _, file := range plan.Files {
 		overlay[file.Path] = file.Content
 	}
 
-	_, err := v.loader.Load(dir, overlay)
+	pkgs, err := v.loader.Load(dir, overlay)
 	if err != nil {
 		return fmt.Errorf("validate generated code: %w", err)
+	}
+	for _, pkg := range pkgs {
+		if len(pkg.Errors) > 0 {
+			return fmt.Errorf("validate generated code: load package %s: %s", pkg.PkgPath, pkg.Errors[0].Msg)
+		}
 	}
 
 	return nil
