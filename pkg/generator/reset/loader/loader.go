@@ -17,6 +17,7 @@ func NewLoader() *Loader {
 }
 
 // Load загружает ./... относительно dir с необязательным overlay.
+// Ошибки пакетов сохраняются в packages.Package для проверки вызывающим кодом.
 func (l *Loader) Load(dir string, overlay map[string][]byte) ([]*packages.Package, error) {
 	cfg := &packages.Config{
 		Dir: dir,
@@ -40,12 +41,6 @@ func (l *Loader) Load(dir string, overlay map[string][]byte) ([]*packages.Packag
 	sort.Slice(pkgs, func(i, j int) bool {
 		return pkgs[i].PkgPath < pkgs[j].PkgPath
 	})
-
-	for _, pkg := range pkgs {
-		if len(pkg.Errors) > 0 {
-			return nil, fmt.Errorf("load package %s: %s", pkg.PkgPath, pkg.Errors[0].Msg)
-		}
-	}
 
 	return pkgs, nil
 }

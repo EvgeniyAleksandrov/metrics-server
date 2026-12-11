@@ -19,10 +19,13 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/checker/publisher"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/policy"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/version"
 	"go.uber.org/zap"
 )
 
 func main() {
+	version.PrintVersionInfo()
+
 	logger, err := zap.NewProduction()
 	if err != nil {
 		panic(fmt.Sprintf("Can't create interfaces: %s", err.Error()))

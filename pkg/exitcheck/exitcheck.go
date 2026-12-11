@@ -2,6 +2,7 @@ package exitcheck
 
 import (
 	"go/ast"
+	"go/types"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -43,13 +44,18 @@ func checkMain(pass *analysis.Pass, main *ast.FuncDecl) {
 			return true
 		}
 
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok {
+		var name *ast.Ident
+		switch callable := call.Fun.(type) {
+		case *ast.Ident:
+			name = callable
+		case *ast.SelectorExpr:
+			name = callable.Sel
+		default:
 			return true
 		}
 
-		object := pass.TypesInfo.ObjectOf(selector.Sel)
-		if object == nil || object.Pkg() == nil || object.Pkg().Path() != "os" || object.Name() != "Exit" {
+		function, ok := pass.TypesInfo.ObjectOf(name).(*types.Func)
+		if !ok || function.Pkg() == nil || function.Pkg().Path() != "os" || function.Name() != "Exit" {
 			return true
 		}
 

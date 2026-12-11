@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,6 +50,38 @@ type Sample struct {
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("second run changed files:\nfirst: %#v\nsecond: %#v", first, second)
 	}
+}
+
+func TestRunGeneratesResetCalledFromSourceOnFirstRun(t *testing.T) {
+	dir := makeFixture(t, map[string]string{
+		"alpha/alpha.go": `package alpha
+
+// generate:reset
+type Sample struct {
+	Value int
+}
+
+func ClearSample(sample *Sample) {
+	sample.Reset()
+}
+`,
+	})
+
+	generator := BuildReset()
+	if err := generator.Run(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	generatedPath := filepath.Join(dir, "alpha", "reset.gen.go")
+	content, err := os.ReadFile(generatedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), "func (rs *Sample) Reset()") {
+		t.Fatalf("generated Reset method is missing:\n%s", content)
+	}
+
+	runGoTest(t, dir, "./...")
 }
 
 type fileState struct {
