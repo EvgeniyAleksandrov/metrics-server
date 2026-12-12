@@ -14,12 +14,11 @@ import (
 
 // StorageSaver дополняет хранилище периодическим или синхронным сохранением метрик в JSON-файл.
 type StorageSaver struct {
-	filePath     string
 	storage      interfaces.MarshaledStorage
 	logger       interfaces.Logger
+	filePath     string
+	wg           sync.WaitGroup
 	saveInterval int
-
-	wg sync.WaitGroup
 }
 
 // NewStorageSaver создаёт файловую обёртку и запускает фоновое сохранение, если saveInterval больше нуля.

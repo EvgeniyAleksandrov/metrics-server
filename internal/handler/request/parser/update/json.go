@@ -35,7 +35,7 @@ func (p *JSON) Parse(r *http.Request) (*params.Update, error) {
 		return nil, ErrInvalidRequest
 	}
 
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	decoder := json.NewDecoder(
 		http.MaxBytesReader(nil, r.Body, p.maxBytes),

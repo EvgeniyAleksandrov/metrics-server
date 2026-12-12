@@ -171,7 +171,7 @@ func newExampleServer() (*httptest.Server, func()) {
 }
 
 func exampleRequest(client *http.Client, method, url, body string) (int, string) {
-	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
 	if err != nil {
 		panic(err)
 	}
@@ -184,7 +184,7 @@ func exampleRequest(client *http.Client, method, url, body string) (int, string)
 	if err != nil {
 		panic(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {

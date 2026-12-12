@@ -10,8 +10,8 @@ import (
 func TestCounterFromString(t *testing.T) {
 	testCases := map[string]struct {
 		s          string
-		want       types.Counter
 		errContent string
+		want       types.Counter
 	}{
 		"StringWithIntNumber": {
 			s:    "123",

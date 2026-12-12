@@ -23,13 +23,15 @@ func (w *JSONWriter) WriteError(resp http.ResponseWriter, error string, code int
 
 	jsonError := fmt.Sprintf(`{"error": "%s"}`, error)
 
-	fmt.Fprintln(resp, jsonError)
+	_, _ = fmt.Fprintln(resp, jsonError)
 }
 
 func (w *JSONWriter) WriteBody(resp http.ResponseWriter) error {
 	resp.WriteHeader(http.StatusOK)
 
-	fmt.Fprintln(resp, "{}")
+	if _, err := fmt.Fprintln(resp, "{}"); err != nil {
+		return fmt.Errorf("write response data: %w", err)
+	}
 
 	return nil
 }

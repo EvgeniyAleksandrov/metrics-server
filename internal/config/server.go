@@ -9,15 +9,15 @@ import (
 
 type Server struct {
 	Address       string `env:"ADDRESS"`
-	StoreInterval int    `env:"STORE_INTERVAL"`
 	FilePath      string `env:"FILE_STORAGE_PATH"`
-	Restore       bool   `env:"RESTORE"`
 	DatabaseDSN   string `env:"DATABASE_DSN"`
 	Key           string `env:"KEY"`
 	AuditFile     string `env:"AUDIT_FILE"`
 	AuditURL      string `env:"AUDIT_URL"`
-	PprofEnabled  bool   `env:"PPROF_ENABLED"`
 	PprofAddress  string `env:"PPROF_ADDRESS"`
+	StoreInterval int    `env:"STORE_INTERVAL"`
+	Restore       bool   `env:"RESTORE"`
+	PprofEnabled  bool   `env:"PPROF_ENABLED"`
 }
 
 func ParseServerConfig() (*Server, error) {

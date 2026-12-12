@@ -17,9 +17,9 @@ var (
 
 type Agent struct {
 	Address        string `env:"ADDRESS"`
+	Key            string `env:"KEY"`
 	ReportInterval int    `env:"REPORT_INTERVAL"`
 	PoolInterval   int    `env:"POOL_INTERVAL"`
-	Key            string `env:"KEY"`
 	RateLimit      int    `env:"RATE_LIMIT"`
 }
 

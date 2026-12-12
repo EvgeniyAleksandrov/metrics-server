@@ -49,7 +49,7 @@ func (o *HTTPObserver) Notify(ctx context.Context, event Event) error {
 	if resp == nil || resp.Body == nil {
 		return fmt.Errorf("empty audit response")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("audit endpoint returned status %s", resp.Status)

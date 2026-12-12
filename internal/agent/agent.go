@@ -37,16 +37,13 @@ type Hasher interface {
 // Agent периодически собирает метрики из ресурсов и распределяет их отправку между рабочими горутинами.
 type Agent struct {
 	resourceManager ResourceManager
-	metricGetters   []MetricGetter
 	metricPublisher MetricPublisher
-
-	serverURL string
-
-	pullInterval   time.Duration
-	reportInterval time.Duration
-	numOfWorkers   int
-
-	logger Logger
+	logger          Logger
+	serverURL       string
+	metricGetters   []MetricGetter
+	pullInterval    time.Duration
+	reportInterval  time.Duration
+	numOfWorkers    int
 }
 
 // NewAgent проверяет наличие ресурсов у всех получателей и собирает агента с заданными интервалами и числом отправщиков.
@@ -91,20 +88,15 @@ func (a *Agent) Run(ctx context.Context) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		a.runCollectorJob(ctx, metricsQueue)
-	}()
+	})
 
 	for i := 0; i < a.numOfWorkers; i++ {
-		wg.Add(1)
 
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			a.runPublisherJob(ctx, metricsQueue, i+1)
-		}()
+		})
 	}
 
 	wg.Wait()

@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,7 +29,7 @@ func TestCompressionGzipResponses(t *testing.T) {
 func TestCompressionGzipResponsesParallel(t *testing.T) {
 	handler := newCompressionTestHandler()
 
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		name := fmt.Sprintf("request_%d", i)
 		body := fmt.Sprintf(`{"id":%d,"payload":"body_%d"}`, i, i)
 		t.Run(name, func(t *testing.T) {
@@ -43,7 +44,7 @@ func TestCompressionGzipResponsesParallel(t *testing.T) {
 
 func BenchmarkCompressionDo(b *testing.B) {
 	handler := newCompressionTestHandler()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	req.Header.Set("X-Test-Body", `{"id":1}`)
 
@@ -64,7 +65,7 @@ func newCompressionTestHandler() http.Handler {
 }
 
 func performCompressionRequest(handler http.Handler, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	req.Header.Set("Accept-Encoding", "gzip")
 	req.Header.Set("X-Test-Body", body)
 	response := httptest.NewRecorder()
@@ -79,7 +80,7 @@ func requireGzipBody(t *testing.T, response *httptest.ResponseRecorder, expected
 	require.Equal(t, "gzip", response.Header().Get("Content-Encoding"))
 	reader, err := gzip.NewReader(response.Body)
 	require.NoError(t, err)
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 
 	body, err := io.ReadAll(reader)
 	require.NoError(t, err)

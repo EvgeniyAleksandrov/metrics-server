@@ -50,15 +50,13 @@ func TestFileObserverConcurrentNotify(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, eventCount)
 
-	for i := 0; i < eventCount; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for i := range eventCount {
+		wg.Go(func() {
 			event := audit.Event{TS: int64(i), Metrics: []string{fmt.Sprintf("Metric%d", i)}}
 			if err := observer.Notify(context.Background(), event); err != nil {
 				errs <- err
 			}
-		}()
+		})
 	}
 
 	wg.Wait()

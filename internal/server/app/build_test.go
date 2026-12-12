@@ -87,7 +87,7 @@ func TestServerRunServesMetricsAndProfiler(t *testing.T) {
 }
 
 func TestServerRunStopsMetricsWhenProfilerFails(t *testing.T) {
-	occupiedListener, err := net.Listen("tcp", "127.0.0.1:0")
+	occupiedListener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, occupiedListener.Close()) })
 
@@ -141,7 +141,7 @@ func pprofRequest(t *testing.T, server *Server, method, target, body string, sta
 func handlerRequest(t *testing.T, handler http.Handler, method, target, body string, status int) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, req)
 	require.Equal(t, status, response.Code)
@@ -152,7 +152,7 @@ func handlerRequest(t *testing.T, handler http.Handler, method, target, body str
 func availableAddress(t *testing.T) string {
 	t.Helper()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	address := listener.Addr().String()
 	require.NoError(t, listener.Close())
@@ -164,11 +164,15 @@ func requireHTTPStatus(t *testing.T, address, path string, status int) {
 
 	client := &http.Client{Timeout: 100 * time.Millisecond}
 	require.Eventually(t, func() bool {
-		response, err := client.Get("http://" + address + path)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+path, nil)
 		if err != nil {
 			return false
 		}
-		defer response.Body.Close()
+		response, err := client.Do(req)
+		if err != nil {
+			return false
+		}
+		defer func() { _ = response.Body.Close() }()
 		return response.StatusCode == status
 	}, 5*time.Second, 20*time.Millisecond)
 }
@@ -177,9 +181,11 @@ func requireHTTPUnavailable(t *testing.T, address string) {
 	t.Helper()
 
 	client := &http.Client{Timeout: 100 * time.Millisecond}
-	response, err := client.Get("http://" + address)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address, nil)
+	require.NoError(t, err)
+	response, err := client.Do(req)
 	if response != nil {
-		response.Body.Close()
+		_ = response.Body.Close()
 	}
 	require.Error(t, err)
 }
