@@ -16,23 +16,37 @@ var (
 )
 
 type Agent struct {
-	Address        string `env:"ADDRESS"`
-	Key            string `env:"KEY"`
-	CryptoKey      string `env:"CRYPTO_KEY"`
-	ReportInterval int    `env:"REPORT_INTERVAL"`
-	PoolInterval   int    `env:"POOL_INTERVAL"`
-	RateLimit      int    `env:"RATE_LIMIT"`
+	Address        string `env:"ADDRESS" json:"address"`
+	Key            string `env:"KEY" json:"key"`
+	CryptoKey      string `env:"CRYPTO_KEY" json:"crypto_key"`
+	ReportInterval int    `env:"REPORT_INTERVAL" json:"report_interval"`
+	PoolInterval   int    `env:"POOL_INTERVAL" json:"poll_interval"`
+	RateLimit      int    `env:"RATE_LIMIT" json:"rate_limit"`
 }
 
 func ParseAgentConfig() (*Agent, error) {
-	agentConfig := &Agent{}
+	agentConfig := &Agent{
+		Address:        "localhost:8080",
+		ReportInterval: 10,
+		PoolInterval:   2,
+		RateLimit:      1,
+	}
+	var configPath string
 
-	flag.StringVar(&agentConfig.Address, "a", "localhost:8080", "Server's address and port.")
-	flag.IntVar(&agentConfig.PoolInterval, "p", 2, "Metric collection interval.")
-	flag.IntVar(&agentConfig.ReportInterval, "r", 10, "Report sending interval.")
-	flag.StringVar(&agentConfig.Key, "k", "", "Key for sha256 hashing data.")
-	flag.StringVar(&agentConfig.CryptoKey, "crypto-key", "", "Path to public RSA key for request encryption.")
-	flag.IntVar(&agentConfig.RateLimit, "l", 1, "Number of send metric workers.")
+	flag.StringVar(&agentConfig.Address, "a", agentConfig.Address, "Server's address and port.")
+	flag.IntVar(&agentConfig.PoolInterval, "p", agentConfig.PoolInterval, "Metric collection interval.")
+	flag.IntVar(&agentConfig.ReportInterval, "r", agentConfig.ReportInterval, "Report sending interval.")
+	flag.StringVar(&agentConfig.Key, "k", agentConfig.Key, "Key for sha256 hashing data.")
+	flag.StringVar(&agentConfig.CryptoKey, "crypto-key", agentConfig.CryptoKey, "Path to public RSA key for request encryption.")
+	flag.IntVar(&agentConfig.RateLimit, "l", agentConfig.RateLimit, "Number of send metric workers.")
+	flag.StringVar(&configPath, "c", "", "Path to JSON configuration file.")
+	flag.StringVar(&configPath, "config", "", "Path to JSON configuration file.")
+
+	flag.Parse()
+
+	if _, err := loadJSONFile(configPath, agentConfig); err != nil {
+		return nil, err
+	}
 
 	flag.Parse()
 
