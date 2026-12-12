@@ -15,9 +15,9 @@ var ErrIncorrectPercentOfCPU = errors.New("incorrect cpu percent")
 
 // SystemStats содержит объёмы памяти в байтах и загрузку каждого ядра CPU в процентах.
 type SystemStats struct {
+	CPUUsage   []float64
 	MemTotal   float64
 	FreeMemory float64
-	CPUUsage   []float64
 }
 
 // System собирает статистику оперативной памяти и загрузки процессорных ядер.

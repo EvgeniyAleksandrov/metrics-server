@@ -78,8 +78,8 @@ func TestParseServerConfigPprofAddress(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
-		set   bool
 		want  string
+		set   bool
 	}{
 		{name: "default", want: ":6060"},
 		{name: "environment override", value: "0.0.0.0:6061", set: true, want: "0.0.0.0:6061"},

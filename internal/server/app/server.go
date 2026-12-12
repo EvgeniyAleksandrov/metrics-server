@@ -20,8 +20,8 @@ type Server struct {
 }
 
 type namedHTTPServer struct {
-	name   string
 	server *http.Server
+	name   string
 }
 
 // Run обслуживает запросы до ошибки или отмены контекста, выполняет graceful shutdown и закрывает хранилище.

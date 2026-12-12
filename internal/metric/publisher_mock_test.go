@@ -19,19 +19,19 @@ import (
 	gomock "go.uber.org/mock/gomock"
 )
 
-// MockHTTPClient is a fake of HTTPClient interface.
+// MockHTTPClient is a mock of HTTPClient interface.
 type MockHTTPClient struct {
 	ctrl     *gomock.Controller
 	recorder *MockHTTPClientMockRecorder
 	isgomock struct{}
 }
 
-// MockHTTPClientMockRecorder is the fake recorder for MockHTTPClient.
+// MockHTTPClientMockRecorder is the mock recorder for MockHTTPClient.
 type MockHTTPClientMockRecorder struct {
 	mock *MockHTTPClient
 }
 
-// NewMockHTTPClient creates a new fake instance.
+// NewMockHTTPClient creates a new mock instance.
 func NewMockHTTPClient(ctrl *gomock.Controller) *MockHTTPClient {
 	mock := &MockHTTPClient{ctrl: ctrl}
 	mock.recorder = &MockHTTPClientMockRecorder{mock}
@@ -58,19 +58,19 @@ func (mr *MockHTTPClientMockRecorder) Do(req any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Do", reflect.TypeOf((*MockHTTPClient)(nil).Do), req)
 }
 
-// MockTranslator is a fake of Translator interface.
+// MockTranslator is a mock of Translator interface.
 type MockTranslator struct {
 	ctrl     *gomock.Controller
 	recorder *MockTranslatorMockRecorder
 	isgomock struct{}
 }
 
-// MockTranslatorMockRecorder is the fake recorder for MockTranslator.
+// MockTranslatorMockRecorder is the mock recorder for MockTranslator.
 type MockTranslatorMockRecorder struct {
 	mock *MockTranslator
 }
 
-// NewMockTranslator creates a new fake instance.
+// NewMockTranslator creates a new mock instance.
 func NewMockTranslator(ctrl *gomock.Controller) *MockTranslator {
 	mock := &MockTranslator{ctrl: ctrl}
 	mock.recorder = &MockTranslatorMockRecorder{mock}
@@ -97,19 +97,19 @@ func (mr *MockTranslatorMockRecorder) Translate(m any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Translate", reflect.TypeOf((*MockTranslator)(nil).Translate), m)
 }
 
-// MockRetrier is a fake of Retrier interface.
+// MockRetrier is a mock of Retrier interface.
 type MockRetrier struct {
 	ctrl     *gomock.Controller
 	recorder *MockRetrierMockRecorder
 	isgomock struct{}
 }
 
-// MockRetrierMockRecorder is the fake recorder for MockRetrier.
+// MockRetrierMockRecorder is the mock recorder for MockRetrier.
 type MockRetrierMockRecorder struct {
 	mock *MockRetrier
 }
 
-// NewMockRetrier creates a new fake instance.
+// NewMockRetrier creates a new mock instance.
 func NewMockRetrier(ctrl *gomock.Controller) *MockRetrier {
 	mock := &MockRetrier{ctrl: ctrl}
 	mock.recorder = &MockRetrierMockRecorder{mock}

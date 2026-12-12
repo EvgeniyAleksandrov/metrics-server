@@ -171,7 +171,7 @@ func buildBatchRequest(t *testing.T, metrics []models.Metrics) *http.Request {
 
 	data, err := json.Marshal(metrics)
 	require.NoError(t, err)
-	req, err := http.NewRequest(http.MethodPost, "/updates", bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/updates", bytes.NewReader(data))
 	require.NoError(t, err)
 
 	return req

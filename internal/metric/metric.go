@@ -6,8 +6,8 @@ type Value interface {
 
 // Metric связывает имя метрики с её типизированным значением.
 type Metric struct {
-	name  Name
 	value Value
+	name  Name
 }
 
 // NewMetric создаёт метрику с указанными именем и значением.

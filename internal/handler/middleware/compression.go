@@ -53,7 +53,7 @@ func (c *Compression) Do(handler http.Handler) http.Handler {
 				http.Error(resp, "Create compression error", http.StatusInternalServerError)
 				return
 			}
-			defer cr.Close()
+			defer func() { _ = cr.Close() }()
 			req.Body = cr
 		}
 

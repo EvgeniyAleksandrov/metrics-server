@@ -26,7 +26,7 @@ func (w *JSONWriter) WriteError(resp http.ResponseWriter, error string, code int
 
 	jsonError := fmt.Sprintf(`{"error": "%s"}`, error)
 
-	fmt.Fprintln(resp, jsonError)
+	_, _ = fmt.Fprintln(resp, jsonError)
 }
 
 func (w *JSONWriter) WriteBody(resp http.ResponseWriter, metrics models.Metrics) error {
