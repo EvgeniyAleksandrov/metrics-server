@@ -18,6 +18,7 @@ var (
 type Agent struct {
 	Address        string `env:"ADDRESS"`
 	Key            string `env:"KEY"`
+	CryptoKey      string `env:"CRYPTO_KEY"`
 	ReportInterval int    `env:"REPORT_INTERVAL"`
 	PoolInterval   int    `env:"POOL_INTERVAL"`
 	RateLimit      int    `env:"RATE_LIMIT"`
@@ -30,6 +31,7 @@ func ParseAgentConfig() (*Agent, error) {
 	flag.IntVar(&agentConfig.PoolInterval, "p", 2, "Metric collection interval.")
 	flag.IntVar(&agentConfig.ReportInterval, "r", 10, "Report sending interval.")
 	flag.StringVar(&agentConfig.Key, "k", "", "Key for sha256 hashing data.")
+	flag.StringVar(&agentConfig.CryptoKey, "crypto-key", "", "Path to public RSA key for request encryption.")
 	flag.IntVar(&agentConfig.RateLimit, "l", 1, "Number of send metric workers.")
 
 	flag.Parse()

@@ -109,6 +109,27 @@ func TestParseServerConfigInvalidPprofEnvironment(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestParseServerConfigCryptoKey(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		want string
+		args []string
+	}{
+		{name: "default", want: ""},
+		{name: "flag", args: []string{"--crypto-key", "flag-private.pem"}, want: "flag-private.pem"},
+		{name: "environment overrides flag", args: []string{"--crypto-key", "flag-private.pem"}, env: "env-private.pem", want: "env-private.pem"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("CRYPTO_KEY", test.env)
+			serverConfig := parseServerConfig(t, test.args)
+			require.Equal(t, test.want, serverConfig.CryptoKey)
+		})
+	}
+}
+
 func parseServerConfig(t *testing.T, args []string) *config.Server {
 	t.Helper()
 

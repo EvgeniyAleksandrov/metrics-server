@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"crypto/rsa"
 	"fmt"
 	"net/http"
 
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/audit"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config/db"
+	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/middleware"
 	parserbatchupdate "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/parser/batch/update"
@@ -31,6 +33,15 @@ const maxRequestSize = 8 * 1024 * 1024
 
 // BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
 func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
+	var privateKey *rsa.PrivateKey
+	if serverConfig.CryptoKey != "" {
+		var err error
+		privateKey, err = metriccrypto.LoadPrivateKey(serverConfig.CryptoKey)
+		if err != nil {
+			return nil, fmt.Errorf("load private crypto key: %w", err)
+		}
+	}
+
 	storage, err := BuildStorage(ctx, serverConfig, logger)
 	if err != nil {
 		return nil, fmt.Errorf("build storage: %w", err)
@@ -71,6 +82,9 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 
 	if serverConfig.Key != "" {
 		router.Use(middleware.NewHashing(logger, serverConfig.Key).Do)
+	}
+	if privateKey != nil {
+		router.Use(middleware.NewDecryption(logger, privateKey).Do)
 	}
 	router.Use(middleware.NewCompression(logger).Do)
 	router.Use(middleware.NewLogging(logger).Do)

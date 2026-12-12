@@ -1,16 +1,26 @@
 package app
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
+	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -200,4 +210,104 @@ func (s *closeTrackingStorage) Close() {
 	if s.Storage != nil {
 		s.Storage.Close()
 	}
+}
+
+func TestBuildServerRejectsInvalidCryptoKey(t *testing.T) {
+	server, err := BuildServer(context.Background(), &config.Server{
+		Address:       "127.0.0.1:0",
+		StoreInterval: -1,
+		FilePath:      filepath.Join(t.TempDir(), "metrics.json"),
+		CryptoKey:     filepath.Join(t.TempDir(), "missing.pem"),
+	}, zap.NewNop())
+
+	require.Nil(t, server)
+	require.ErrorContains(t, err, "load private crypto key")
+}
+
+func TestBuildServerEncryptedRequestFullChain(t *testing.T) {
+	server, privateKey := buildCryptoTestServer(t, "signing-key")
+	jsonBody := []byte(`{"id":"CryptoGauge","type":"gauge","value":10.25}`)
+	response := performEncryptedRequest(t, server, privateKey, "/update/", gzipTestData(t, jsonBody), "signing-key")
+	require.Equal(t, http.StatusOK, response.Code)
+
+	response = request(t, server, http.MethodGet, "/value/gauge/CryptoGauge", "", http.StatusOK)
+	require.Equal(t, "10.25", response.Body.String())
+
+	response = request(t, server, http.MethodGet, "/", "", http.StatusOK)
+	require.Contains(t, response.Header().Get("Content-Type"), "text/html")
+	require.Contains(t, response.Body.String(), "CryptoGauge")
+
+	request(t, server, http.MethodPost, "/update/gauge/PathGauge/7.5", "", http.StatusOK)
+	response = request(t, server, http.MethodGet, "/value/gauge/PathGauge", "", http.StatusOK)
+	require.Equal(t, "7.5", response.Body.String())
+}
+
+func TestBuildServerEncryptedRequestKeepsDecompressedJSONLimit(t *testing.T) {
+	server, privateKey := buildCryptoTestServer(t, "")
+	largeJSON := append(
+		bytes.Repeat([]byte(" "), maxRequestSize+1),
+		[]byte(`{"id":"TooLarge","type":"gauge","value":1}`)...,
+	)
+
+	response := performEncryptedRequest(t, server, privateKey, "/update/", gzipTestData(t, largeJSON), "")
+	require.Equal(t, http.StatusInternalServerError, response.Code)
+	request(t, server, http.MethodGet, "/value/gauge/TooLarge", "", http.StatusNotFound)
+}
+
+func buildCryptoTestServer(t *testing.T, hmacKey string) (*Server, *rsa.PrivateKey) {
+	t.Helper()
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	keyPath := filepath.Join(t.TempDir(), "private.pem")
+	keyPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(privateKey),
+	})
+	require.NoError(t, os.WriteFile(keyPath, keyPEM, 0o600))
+
+	server, err := BuildServer(context.Background(), &config.Server{
+		Address:       "127.0.0.1:0",
+		StoreInterval: -1,
+		FilePath:      filepath.Join(t.TempDir(), "metrics.json"),
+		Key:           hmacKey,
+		CryptoKey:     keyPath,
+	}, zap.NewNop())
+	require.NoError(t, err)
+	t.Cleanup(server.storage.Close)
+	return server, privateKey
+}
+
+func performEncryptedRequest(
+	t *testing.T,
+	server *Server,
+	privateKey *rsa.PrivateKey,
+	target string,
+	payload []byte,
+	hmacKey string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	envelope, err := metriccrypto.Encrypt(&privateKey.PublicKey, payload)
+	require.NoError(t, err)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, bytes.NewReader(envelope))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
+	if hmacKey != "" {
+		req.Header.Set("HashSHA256", hex.EncodeToString(hash.NewSHA256(hmacKey).MakeHash(envelope)))
+	}
+
+	response := httptest.NewRecorder()
+	server.httpServer.Handler.ServeHTTP(response, req)
+	return response
+}
+
+func gzipTestData(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	writer := gzip.NewWriter(&buffer)
+	_, err := writer.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	return buffer.Bytes()
 }
