@@ -17,6 +17,7 @@ type StorageSaver struct {
 	storage      interfaces.MarshaledStorage
 	logger       interfaces.Logger
 	filePath     string
+	cancel       context.CancelFunc
 	wg           sync.WaitGroup
 	saveInterval int
 }
@@ -37,8 +38,10 @@ func NewStorageSaver(
 	}
 
 	if saveInterval > 0 {
+		saveContext, cancel := context.WithCancel(ctx)
+		fileStorage.cancel = cancel
 		fileStorage.wg.Add(1)
-		go fileStorage.RunStorageSaveProcess(ctx)
+		go fileStorage.RunStorageSaveProcess(saveContext)
 	}
 
 	return fileStorage
@@ -175,10 +178,18 @@ func (s *StorageSaver) Ping(_ context.Context) error {
 	return nil
 }
 
-// Close сохраняет метрики в файл; ошибка записи записывается в журнал.
-func (s *StorageSaver) Close() {
+// Close останавливает фоновое сохранение, сохраняет метрики в файл и возвращает ошибку записи.
+func (s *StorageSaver) Close() error {
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.wg.Wait()
+
 	s.logger.Info("Close file storage with save data")
 	if err := s.Save(); err != nil {
 		s.logger.Warn("Close storage with save error", zap.Error(err))
+		return err
 	}
+
+	return nil
 }

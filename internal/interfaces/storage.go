@@ -17,7 +17,7 @@ type Storage interface {
 	GetCounter(ctx context.Context, name string) (int64, error)
 	GetAllGaugeValues(ctx context.Context) (map[string]float64, error)
 	GetAllCounterValues(ctx context.Context) (map[string]int64, error)
-	Close()
+	Close() error
 }
 
 type MarshaledStorage interface {

@@ -36,16 +36,16 @@ func TestParseAgentConfigCryptoKey(t *testing.T) {
 func TestParseAgentConfigFromJSON(t *testing.T) {
 	content := `{
 		"address": "file:8080",
-		"report_interval": 20,
-		"poll_interval": 5,
+		"report_interval": "1s",
+		"poll_interval": "1s",
 		"key": "file-key",
 		"crypto_key": "file-public.pem",
 		"rate_limit": 3
 	}`
 	want := &config.Agent{
 		Address:        "file:8080",
-		ReportInterval: 20,
-		PoolInterval:   5,
+		ReportInterval: 1,
+		PoolInterval:   1,
 		Key:            "file-key",
 		CryptoKey:      "file-public.pem",
 		RateLimit:      3,
@@ -83,12 +83,12 @@ func TestParseAgentConfigPriority(t *testing.T) {
 			wantFlag: "flag:8080", wantEnv: "env:8080", read: func(c *config.Agent) any { return c.Address },
 		},
 		{
-			name: "report interval", json: `{"report_interval":20}`, flagArgs: []string{"-r", "15"},
+			name: "report interval", json: `{"report_interval":"20s"}`, flagArgs: []string{"-r", "15"},
 			envName: "REPORT_INTERVAL", envValue: "25", wantDefault: 10, wantFile: 20,
 			wantFlag: 15, wantEnv: 25, read: func(c *config.Agent) any { return c.ReportInterval },
 		},
 		{
-			name: "poll interval", json: `{"poll_interval":3}`, flagArgs: []string{"-p", "4"},
+			name: "poll interval", json: `{"poll_interval":"3s"}`, flagArgs: []string{"-p", "4"},
 			envName: "POOL_INTERVAL", envValue: "5", wantDefault: 2, wantFile: 3,
 			wantFlag: 4, wantEnv: 5, read: func(c *config.Agent) any { return c.PoolInterval },
 		},
@@ -144,6 +144,85 @@ func TestParseAgentConfigPriority(t *testing.T) {
 	}
 }
 
+func TestParseAgentConfigPollIntervalEnvironmentAliases(t *testing.T) {
+	tests := []struct {
+		name    string
+		primary string
+		legacy  string
+		want    int
+		wantErr bool
+	}{
+		{name: "primary", primary: "5", want: 5},
+		{name: "legacy", legacy: "5", want: 5},
+		{name: "primary overrides legacy", primary: "5", legacy: "7", want: 5},
+		{name: "empty primary uses legacy", primary: "", legacy: "5", want: 5},
+		{name: "empty variables preserve flag and JSON priority", want: 4},
+		{name: "invalid primary does not fall back", primary: "invalid", legacy: "5", wantErr: true},
+		{name: "invalid selected legacy", legacy: "invalid", wantErr: true},
+		{name: "invalid unselected legacy is ignored", primary: "5", legacy: "invalid", want: 5},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetAgentEnvironment(t)
+			filePath := writeAgentConfigFile(t, `{"poll_interval":"3s"}`)
+			t.Setenv("POLL_INTERVAL", test.primary)
+			t.Setenv("POOL_INTERVAL", test.legacy)
+
+			agentConfig, err := parseAgentConfigWithError([]string{"-config", filePath, "-p", "4"})
+			if test.wantErr {
+				require.Error(t, err)
+				require.ErrorContains(t, err, "parse env variables")
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, test.want, agentConfig.PoolInterval)
+		})
+	}
+}
+
+func TestParseAgentConfigExplicitDefaultOverridesJSON(t *testing.T) {
+	resetAgentEnvironment(t)
+	filePath := writeAgentConfigFile(t, `{
+		"address":"file:8080",
+		"report_interval":"20s",
+		"poll_interval":"5s",
+		"key":"file-key"
+	}`)
+
+	agentConfig, err := parseAgentConfigWithError([]string{
+		"-config", filePath,
+		"-a", "localhost:8080",
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "localhost:8080", agentConfig.Address)
+	require.Equal(t, 20, agentConfig.ReportInterval)
+	require.Equal(t, 5, agentConfig.PoolInterval)
+	require.Equal(t, "file-key", agentConfig.Key)
+}
+
+func TestParseAgentConfigExplicitZeroOverridesJSON(t *testing.T) {
+	resetAgentEnvironment(t)
+	filePath := writeAgentConfigFile(t, `{"rate_limit":3}`)
+
+	agentConfig, err := parseAgentConfigWithError([]string{"-config", filePath, "-l", "0"})
+
+	require.ErrorIs(t, err, config.ErrRateLimiterTooLow)
+	require.Zero(t, agentConfig.RateLimit)
+}
+
+func TestParseAgentConfigExplicitEmptyStringOverridesJSON(t *testing.T) {
+	resetAgentEnvironment(t)
+	filePath := writeAgentConfigFile(t, `{"key":"file-key"}`)
+
+	agentConfig, err := parseAgentConfigWithError([]string{"-config", filePath, "-k", ""})
+
+	require.NoError(t, err)
+	require.Empty(t, agentConfig.Key)
+}
+
 func TestParseAgentConfigEmptyJSONPreservesDefaults(t *testing.T) {
 	resetAgentEnvironment(t)
 	filePath := writeAgentConfigFile(t, `{}`)
@@ -175,12 +254,16 @@ func TestParseAgentConfigJSONErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		content string
-		want    string
+		want    []string
 	}{
-		{name: "malformed file", content: `{"address":`, want: "decode config file"},
-		{name: "unknown field", content: `{"unknown":true}`, want: "unknown field"},
-		{name: "string report interval", content: `{"report_interval":"1s"}`, want: "cannot unmarshal string"},
-		{name: "string poll interval", content: `{"poll_interval":"1s"}`, want: "cannot unmarshal string"},
+		{name: "malformed file", content: `{"address":`, want: []string{"decode config file"}},
+		{name: "unknown field", content: `{"unknown":true}`, want: []string{"unknown field"}},
+		{name: "numeric report interval", content: `{"report_interval":20}`, want: []string{"cannot unmarshal number"}},
+		{name: "numeric poll interval", content: `{"poll_interval":5}`, want: []string{"cannot unmarshal number"}},
+		{name: "invalid report interval", content: `{"report_interval":"invalid"}`, want: []string{"report_interval", "parse duration"}},
+		{name: "invalid poll interval", content: `{"poll_interval":"invalid"}`, want: []string{"poll_interval", "parse duration"}},
+		{name: "fractional report interval", content: `{"report_interval":"1500ms"}`, want: []string{"report_interval", "whole number of seconds"}},
+		{name: "fractional poll interval", content: `{"poll_interval":"1500ms"}`, want: []string{"poll_interval", "whole number of seconds"}},
 	}
 
 	for _, test := range tests {
@@ -192,7 +275,9 @@ func TestParseAgentConfigJSONErrors(t *testing.T) {
 
 			require.Error(t, err)
 			require.ErrorContains(t, err, filePath)
-			require.ErrorContains(t, err, test.want)
+			for _, want := range test.want {
+				require.ErrorContains(t, err, want)
+			}
 		})
 	}
 
@@ -214,9 +299,9 @@ func TestParseAgentConfigJSONValidation(t *testing.T) {
 		content string
 	}{
 		{name: "zero rate limit", content: `{"rate_limit":0}`, want: config.ErrRateLimiterTooLow},
-		{name: "zero poll interval", content: `{"poll_interval":0}`, want: config.ErrPoolIntervalTooLow},
-		{name: "zero report interval", content: `{"report_interval":0}`, want: config.ErrReportIntervalTooLow},
-		{name: "poll above report", content: `{"poll_interval":20,"report_interval":10}`, want: config.ErrReportIntervalLowerThanPool},
+		{name: "zero poll interval", content: `{"poll_interval":"0s"}`, want: config.ErrPoolIntervalTooLow},
+		{name: "zero report interval", content: `{"report_interval":"0s"}`, want: config.ErrReportIntervalTooLow},
+		{name: "poll above report", content: `{"poll_interval":"20s","report_interval":"10s"}`, want: config.ErrReportIntervalLowerThanPool},
 	}
 
 	for _, test := range tests {
@@ -264,7 +349,7 @@ func TestParseAgentConfigFlagPosition(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			resetAgentEnvironment(t)
-			filePath := writeAgentConfigFile(t, `{"address":"file:8080","report_interval":20,"poll_interval":5}`)
+			filePath := writeAgentConfigFile(t, `{"address":"file:8080","report_interval":"20s","poll_interval":"5s"}`)
 
 			agentConfig, err := parseAgentConfigWithError(test.buildArgs(filePath))
 
@@ -281,7 +366,7 @@ func TestParseAgentConfigFlagPosition(t *testing.T) {
 func resetAgentEnvironment(t *testing.T) {
 	t.Helper()
 
-	for _, name := range []string{"CONFIG", "ADDRESS", "REPORT_INTERVAL", "POOL_INTERVAL", "KEY", "CRYPTO_KEY", "RATE_LIMIT"} {
+	for _, name := range []string{"CONFIG", "ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "POOL_INTERVAL", "KEY", "CRYPTO_KEY", "RATE_LIMIT"} {
 		t.Setenv(name, "")
 	}
 }

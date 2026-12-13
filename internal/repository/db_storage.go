@@ -324,11 +324,13 @@ func (s *DBStorage) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Close закрывает соединение с базой данных и журналирует возможную ошибку.
-func (s *DBStorage) Close() {
+// Close закрывает соединение с базой данных и возвращает возможную ошибку.
+func (s *DBStorage) Close() error {
 	s.logger.Info("Close db connection")
 
 	if err := s.db.Close(); err != nil {
-		s.logger.Warn("Close db connection with error", zap.Error(err))
+		return fmt.Errorf("close db connection: %w", err)
 	}
+
+	return nil
 }

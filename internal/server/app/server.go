@@ -25,8 +25,10 @@ type namedHTTPServer struct {
 }
 
 // Run обслуживает запросы до ошибки или отмены контекста, выполняет graceful shutdown и закрывает хранилище.
-func (s *Server) Run(ctx context.Context) error {
-	defer s.storage.Close()
+func (s *Server) Run(ctx context.Context) (runErr error) {
+	defer func() {
+		runErr = errors.Join(runErr, s.storage.Close())
+	}()
 
 	servers := []namedHTTPServer{{name: "metrics", server: s.httpServer}}
 	if s.pprofServer != nil {
@@ -51,7 +53,6 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	remaining := len(servers)
-	var runErr error
 	select {
 	case err := <-errChan:
 		remaining--

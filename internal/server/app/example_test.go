@@ -163,7 +163,7 @@ func newExampleServer() (*httptest.Server, func()) {
 
 	return httpServer, func() {
 		httpServer.Close()
-		server.storage.Close()
+		_ = server.storage.Close()
 		if err := os.RemoveAll(tempDir); err != nil {
 			panic(err)
 		}

@@ -5,7 +5,6 @@ import (
 	"crypto/rsa"
 	"fmt"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -75,9 +74,10 @@ func main() {
 		time.Duration(agentConfig.ReportInterval)*time.Second,
 		agentConfig.RateLimit,
 		logger,
+		10*time.Second,
 	)
 
-	stopContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGINT, syscall.SIGKILL)
+	stopContext, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer stop()
 
 	logger.Info(

@@ -3,22 +3,77 @@ package config
 import (
 	"flag"
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/caarlos0/env"
 )
 
 type Server struct {
-	Address       string `env:"ADDRESS" json:"address"`
-	FilePath      string `env:"FILE_STORAGE_PATH" json:"store_file"`
-	DatabaseDSN   string `env:"DATABASE_DSN" json:"database_dsn"`
-	Key           string `env:"KEY" json:"key"`
-	CryptoKey     string `env:"CRYPTO_KEY" json:"crypto_key"`
-	AuditFile     string `env:"AUDIT_FILE" json:"audit_file"`
-	AuditURL      string `env:"AUDIT_URL" json:"audit_url"`
-	PprofAddress  string `env:"PPROF_ADDRESS" json:"pprof_address"`
-	StoreInterval int    `env:"STORE_INTERVAL" json:"store_interval"`
-	Restore       bool   `env:"RESTORE" json:"restore"`
-	PprofEnabled  bool   `env:"PPROF_ENABLED" json:"pprof_enabled"`
+	Address       string `env:"ADDRESS"`
+	FilePath      string `env:"STORE_FILE"`
+	DatabaseDSN   string `env:"DATABASE_DSN"`
+	Key           string `env:"KEY"`
+	CryptoKey     string `env:"CRYPTO_KEY"`
+	AuditFile     string `env:"AUDIT_FILE"`
+	AuditURL      string `env:"AUDIT_URL"`
+	PprofAddress  string `env:"PPROF_ADDRESS"`
+	StoreInterval int    `env:"STORE_INTERVAL"`
+	Restore       bool   `env:"RESTORE"`
+	PprofEnabled  bool   `env:"PPROF_ENABLED"`
+}
+
+type serverJSON struct {
+	Address       string `json:"address"`
+	FilePath      string `json:"store_file"`
+	DatabaseDSN   string `json:"database_dsn"`
+	Key           string `json:"key"`
+	CryptoKey     string `json:"crypto_key"`
+	AuditFile     string `json:"audit_file"`
+	AuditURL      string `json:"audit_url"`
+	PprofAddress  string `json:"pprof_address"`
+	StoreInterval string `json:"store_interval"`
+	Restore       bool   `json:"restore"`
+	PprofEnabled  bool   `json:"pprof_enabled"`
+}
+
+func newServerJSON(serverConfig *Server) serverJSON {
+	return serverJSON{
+		Address:       serverConfig.Address,
+		FilePath:      serverConfig.FilePath,
+		DatabaseDSN:   serverConfig.DatabaseDSN,
+		Key:           serverConfig.Key,
+		CryptoKey:     serverConfig.CryptoKey,
+		AuditFile:     serverConfig.AuditFile,
+		AuditURL:      serverConfig.AuditURL,
+		PprofAddress:  serverConfig.PprofAddress,
+		StoreInterval: (time.Duration(serverConfig.StoreInterval) * time.Second).String(),
+		Restore:       serverConfig.Restore,
+		PprofEnabled:  serverConfig.PprofEnabled,
+	}
+}
+
+func (c serverJSON) apply(path string, serverConfig *Server) error {
+	storeInterval, err := parseJSONDuration(c.StoreInterval)
+	if err != nil {
+		return fmt.Errorf("decode config file %q: field %q: %w", path, "store_interval", err)
+	}
+
+	*serverConfig = Server{
+		Address:       c.Address,
+		FilePath:      c.FilePath,
+		DatabaseDSN:   c.DatabaseDSN,
+		Key:           c.Key,
+		CryptoKey:     c.CryptoKey,
+		AuditFile:     c.AuditFile,
+		AuditURL:      c.AuditURL,
+		PprofAddress:  c.PprofAddress,
+		StoreInterval: storeInterval,
+		Restore:       c.Restore,
+		PprofEnabled:  c.PprofEnabled,
+	}
+
+	return nil
 }
 
 func ParseServerConfig() (*Server, error) {
@@ -51,14 +106,31 @@ func ParseServerConfig() (*Server, error) {
 
 	flag.Parse()
 
-	if _, err := loadJSONFile(configPath, serverConfig); err != nil {
+	explicitFlags := captureExplicitFlags(flag.CommandLine)
+
+	jsonConfig := newServerJSON(serverConfig)
+	path, err := loadJSONFile(configPath, &jsonConfig)
+	if err != nil {
+		return nil, err
+	}
+	if path != "" {
+		if err := jsonConfig.apply(path, serverConfig); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := explicitFlags.restore(flag.CommandLine); err != nil {
 		return nil, err
 	}
 
-	flag.Parse()
-
 	if err := env.Parse(serverConfig); err != nil {
 		return nil, fmt.Errorf("parse env variables: %w", err)
+	}
+
+	if os.Getenv("STORE_FILE") == "" {
+		if legacyFilePath := os.Getenv("FILE_STORAGE_PATH"); legacyFilePath != "" {
+			serverConfig.FilePath = legacyFilePath
+		}
 	}
 
 	return serverConfig, nil

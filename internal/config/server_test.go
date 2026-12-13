@@ -135,7 +135,7 @@ func TestParseServerConfigFromJSON(t *testing.T) {
 	content := `{
 		"address": "file:8080",
 		"restore": false,
-		"store_interval": 30,
+		"store_interval": "1s",
 		"store_file": "file.json",
 		"database_dsn": "file-dsn",
 		"key": "file-key",
@@ -154,7 +154,7 @@ func TestParseServerConfigFromJSON(t *testing.T) {
 		AuditFile:     "file-audit.log",
 		AuditURL:      "http://file-audit.example/events",
 		PprofAddress:  "127.0.0.1:6062",
-		StoreInterval: 30,
+		StoreInterval: 1,
 		Restore:       false,
 		PprofEnabled:  true,
 	}
@@ -196,7 +196,7 @@ func TestParseServerConfigPriority(t *testing.T) {
 			wantFlag: true, wantEnv: false, read: func(c *config.Server) any { return c.Restore },
 		},
 		{
-			name: "store interval", json: `{"store_interval":30}`, flagArgs: []string{"-i", "40"},
+			name: "store interval", json: `{"store_interval":"30s"}`, flagArgs: []string{"-i", "40"},
 			envName: "STORE_INTERVAL", envValue: "50", wantDefault: 300, wantFile: 30,
 			wantFlag: 40, wantEnv: 50, read: func(c *config.Server) any { return c.StoreInterval },
 		},
@@ -275,6 +275,73 @@ func TestParseServerConfigPriority(t *testing.T) {
 	}
 }
 
+func TestParseServerConfigStoreFileEnvironmentAliases(t *testing.T) {
+	tests := []struct {
+		name    string
+		primary string
+		legacy  string
+		want    string
+	}{
+		{name: "primary", primary: "primary.json", want: "primary.json"},
+		{name: "legacy", legacy: "legacy.json", want: "legacy.json"},
+		{name: "primary overrides legacy", primary: "primary.json", legacy: "legacy.json", want: "primary.json"},
+		{name: "empty primary uses legacy", primary: "", legacy: "legacy.json", want: "legacy.json"},
+		{name: "empty variables preserve flag and JSON priority", want: "flag.json"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetServerEnvironment(t)
+			filePath := writeServerConfigFile(t, `{"store_file":"file.json"}`)
+			t.Setenv("STORE_FILE", test.primary)
+			t.Setenv("FILE_STORAGE_PATH", test.legacy)
+
+			serverConfig := parseServerConfig(t, []string{"-config", filePath, "-f", "flag.json"})
+
+			require.Equal(t, test.want, serverConfig.FilePath)
+		})
+	}
+}
+
+func TestParseServerConfigExplicitValuesOverrideJSON(t *testing.T) {
+	tests := []struct {
+		want     any
+		read     func(*config.Server) any
+		name     string
+		json     string
+		flagArgs []string
+	}{
+		{
+			name: "default address", json: `{"address":"file:8080"}`, flagArgs: []string{"-a", "localhost:8080"},
+			want: "localhost:8080", read: func(c *config.Server) any { return c.Address },
+		},
+		{
+			name: "false restore", json: `{"restore":true}`, flagArgs: []string{"-r=false"},
+			want: false, read: func(c *config.Server) any { return c.Restore },
+		},
+		{
+			name: "zero store interval", json: `{"store_interval":"30s"}`, flagArgs: []string{"-i", "0"},
+			want: 0, read: func(c *config.Server) any { return c.StoreInterval },
+		},
+		{
+			name: "empty key", json: `{"key":"file-key"}`, flagArgs: []string{"-k", ""},
+			want: "", read: func(c *config.Server) any { return c.Key },
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			resetServerEnvironment(t)
+			filePath := writeServerConfigFile(t, test.json)
+			args := append([]string{"-config", filePath}, test.flagArgs...)
+
+			serverConfig := parseServerConfig(t, args)
+
+			require.Equal(t, test.want, test.read(serverConfig))
+		})
+	}
+}
+
 func TestParseServerConfigWithoutJSONAndEmptyJSON(t *testing.T) {
 	want := &config.Server{
 		Address:       "localhost:8080",
@@ -310,7 +377,7 @@ func TestParseServerConfigJSONZeroValues(t *testing.T) {
 	resetServerEnvironment(t)
 	filePath := writeServerConfigFile(t, `{
 		"restore": false,
-		"store_interval": 0,
+		"store_interval": "0s",
 		"store_file": "",
 		"pprof_address": "",
 		"pprof_enabled": false
@@ -340,11 +407,13 @@ func TestParseServerConfigJSONErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		content string
-		want    string
+		want    []string
 	}{
-		{name: "malformed file", content: `{"address":`, want: "decode config file"},
-		{name: "unknown field", content: `{"unknown":true}`, want: "unknown field"},
-		{name: "string store interval", content: `{"store_interval":"1s"}`, want: "cannot unmarshal string"},
+		{name: "malformed file", content: `{"address":`, want: []string{"decode config file"}},
+		{name: "unknown field", content: `{"unknown":true}`, want: []string{"unknown field"}},
+		{name: "numeric store interval", content: `{"store_interval":30}`, want: []string{"cannot unmarshal number"}},
+		{name: "invalid store interval", content: `{"store_interval":"invalid"}`, want: []string{"store_interval", "parse duration"}},
+		{name: "fractional store interval", content: `{"store_interval":"1500ms"}`, want: []string{"store_interval", "whole number of seconds"}},
 	}
 
 	for _, test := range tests {
@@ -356,7 +425,9 @@ func TestParseServerConfigJSONErrors(t *testing.T) {
 
 			require.Error(t, err)
 			require.ErrorContains(t, err, filePath)
-			require.ErrorContains(t, err, test.want)
+			for _, want := range test.want {
+				require.ErrorContains(t, err, want)
+			}
 		})
 	}
 
@@ -393,7 +464,7 @@ func TestParseServerConfigFlagPosition(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			resetServerEnvironment(t)
-			filePath := writeServerConfigFile(t, `{"address":"file:8080","store_interval":30,"restore":true}`)
+			filePath := writeServerConfigFile(t, `{"address":"file:8080","store_interval":"30s","restore":true}`)
 
 			serverConfig := parseServerConfig(t, test.buildArgs(filePath))
 
@@ -409,7 +480,7 @@ func resetServerEnvironment(t *testing.T) {
 	t.Helper()
 
 	for _, name := range []string{
-		"CONFIG", "ADDRESS", "RESTORE", "STORE_INTERVAL", "FILE_STORAGE_PATH", "DATABASE_DSN", "KEY",
+		"CONFIG", "ADDRESS", "RESTORE", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH", "DATABASE_DSN", "KEY",
 		"CRYPTO_KEY", "AUDIT_FILE", "AUDIT_URL", "PPROF_ADDRESS", "PPROF_ENABLED",
 	} {
 		t.Setenv(name, "")

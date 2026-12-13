@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,8 @@ import (
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/repository/values"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/repository"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
@@ -73,6 +76,121 @@ func TestServerRunGracefulShutdown(t *testing.T) {
 	require.Equal(t, 1, storage.closeCount)
 }
 
+func TestServerRunReturnsStorageCloseError(t *testing.T) {
+	closeErr := errors.New("close storage")
+	storage := &closeTrackingStorage{closeErr: closeErr}
+	server := &Server{
+		httpServer: &http.Server{Addr: "127.0.0.1:0"},
+		storage:    storage,
+		logger:     zap.NewNop(),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	require.ErrorIs(t, server.Run(ctx), closeErr)
+	require.Equal(t, 1, storage.closeCount)
+}
+
+func TestServerRunFinishesActiveRequestBeforeStorageClose(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "metrics.json")
+	fileStorage := repository.NewStorageSaver(
+		context.Background(),
+		repository.NewMemStorage(),
+		filePath,
+		zap.NewNop(),
+		3600,
+	)
+	storage := &closeTrackingStorage{Storage: fileStorage}
+
+	requestStarted := make(chan struct{})
+	releaseRequest := make(chan struct{})
+	router := http.NewServeMux()
+	router.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	router.HandleFunc("/update/", func(w http.ResponseWriter, r *http.Request) {
+		close(requestStarted)
+		<-releaseRequest
+		if err := storage.SetGauge(r.Context(), values.Gauge{Name: "Alloc", Value: 12.5}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	server := &Server{
+		httpServer: &http.Server{Addr: availableAddress(t), Handler: router},
+		storage:    storage,
+		logger:     zap.NewNop(),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- server.Run(ctx)
+	}()
+
+	requireHTTPStatus(t, server.httpServer.Addr, "/ping", http.StatusOK)
+
+	type requestResult struct {
+		statusCode int
+		err        error
+	}
+	requestDone := make(chan requestResult, 1)
+	go func() {
+		request, err := http.NewRequestWithContext(
+			t.Context(),
+			http.MethodPost,
+			"http://"+server.httpServer.Addr+"/update/",
+			strings.NewReader(`{"id":"Alloc","type":"gauge","value":12.5}`),
+		)
+		if err != nil {
+			requestDone <- requestResult{err: err}
+			return
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			requestDone <- requestResult{err: err}
+			return
+		}
+		_ = response.Body.Close()
+		requestDone <- requestResult{statusCode: response.StatusCode}
+	}()
+
+	select {
+	case <-requestStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("request did not start")
+	}
+	cancel()
+
+	select {
+	case err := <-runErr:
+		t.Fatalf("server stopped before active request finished: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	close(releaseRequest)
+	select {
+	case result := <-requestDone:
+		require.NoError(t, result.err)
+		require.Equal(t, http.StatusOK, result.statusCode)
+	case <-time.After(5 * time.Second):
+		t.Fatal("active request did not finish")
+	}
+
+	select {
+	case err := <-runErr:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not shut down")
+	}
+	require.Equal(t, 1, storage.closeCount)
+
+	data, err := os.ReadFile(filePath)
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"id":"Alloc","type":"gauge","value":12.5}]`, string(data))
+}
+
 func TestServerRunServesMetricsAndProfiler(t *testing.T) {
 	server := newTestServer(t, true)
 	server.httpServer.Addr = availableAddress(t)
@@ -101,14 +219,23 @@ func TestServerRunStopsMetricsWhenProfilerFails(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, occupiedListener.Close()) })
 
-	server := newTestServer(t, true)
+	server := newTestServer(t, true, 3600)
 	server.httpServer.Addr = availableAddress(t)
 	server.pprofServer.Addr = occupiedListener.Addr().String()
 	storage := &closeTrackingStorage{Storage: server.storage}
 	server.storage = storage
 
-	err = server.Run(context.Background())
-	require.ErrorContains(t, err, "pprof server")
+	errChan := make(chan error, 1)
+	go func() {
+		errChan <- server.Run(context.Background())
+	}()
+
+	select {
+	case err = <-errChan:
+		require.ErrorContains(t, err, "pprof server")
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop storage after listener error")
+	}
 	require.Equal(t, 1, storage.closeCount)
 	requireHTTPUnavailable(t, server.httpServer.Addr)
 }
@@ -117,16 +244,21 @@ func buildTestServer(t *testing.T, pprofEnabled bool) *Server {
 	t.Helper()
 
 	server := newTestServer(t, pprofEnabled)
-	t.Cleanup(server.storage.Close)
+	t.Cleanup(func() { require.NoError(t, server.storage.Close()) })
 	return server
 }
 
-func newTestServer(t *testing.T, pprofEnabled bool) *Server {
+func newTestServer(t *testing.T, pprofEnabled bool, storeIntervals ...int) *Server {
 	t.Helper()
+
+	storeInterval := -1
+	if len(storeIntervals) > 0 {
+		storeInterval = storeIntervals[0]
+	}
 
 	server, err := BuildServer(context.Background(), &config.Server{
 		Address:       "127.0.0.1:0",
-		StoreInterval: -1,
+		StoreInterval: storeInterval,
 		FilePath:      filepath.Join(t.TempDir(), "metrics.json"),
 		PprofEnabled:  pprofEnabled,
 		PprofAddress:  "127.0.0.1:0",
@@ -203,13 +335,16 @@ func requireHTTPUnavailable(t *testing.T, address string) {
 type closeTrackingStorage struct {
 	interfaces.Storage
 	closeCount int
+	closeErr   error
 }
 
-func (s *closeTrackingStorage) Close() {
+func (s *closeTrackingStorage) Close() error {
 	s.closeCount++
 	if s.Storage != nil {
-		s.Storage.Close()
+		return s.Storage.Close()
 	}
+
+	return s.closeErr
 }
 
 func TestBuildServerRejectsInvalidCryptoKey(t *testing.T) {
@@ -274,7 +409,7 @@ func buildCryptoTestServer(t *testing.T, hmacKey string) (*Server, *rsa.PrivateK
 		CryptoKey:     keyPath,
 	}, zap.NewNop())
 	require.NoError(t, err)
-	t.Cleanup(server.storage.Close)
+	t.Cleanup(func() { require.NoError(t, server.storage.Close()) })
 	return server, privateKey
 }
 
