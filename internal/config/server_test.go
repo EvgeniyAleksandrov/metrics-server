@@ -140,6 +140,7 @@ func TestParseServerConfigFromJSON(t *testing.T) {
 		"database_dsn": "file-dsn",
 		"key": "file-key",
 		"crypto_key": "file-private.pem",
+		"trusted_subnet": "192.168.1.0/24",
 		"audit_file": "file-audit.log",
 		"audit_url": "http://file-audit.example/events",
 		"pprof_address": "127.0.0.1:6062",
@@ -151,6 +152,7 @@ func TestParseServerConfigFromJSON(t *testing.T) {
 		DatabaseDSN:   "file-dsn",
 		Key:           "file-key",
 		CryptoKey:     "file-private.pem",
+		TrustedSubnet: "192.168.1.0/24",
 		AuditFile:     "file-audit.log",
 		AuditURL:      "http://file-audit.example/events",
 		PprofAddress:  "127.0.0.1:6062",
@@ -219,6 +221,13 @@ func TestParseServerConfigPriority(t *testing.T) {
 			name: "crypto key", json: `{"crypto_key":"file.pem"}`, flagArgs: []string{"-crypto-key", "flag.pem"},
 			envName: "CRYPTO_KEY", envValue: "env.pem", wantDefault: "", wantFile: "file.pem",
 			wantFlag: "flag.pem", wantEnv: "env.pem", read: func(c *config.Server) any { return c.CryptoKey },
+		},
+		{
+			name: "trusted subnet", json: `{"trusted_subnet":"192.168.1.0/24, 10.0.0.0/8"}`,
+			flagArgs: []string{"-t", "2001:db8::/32"}, envName: "TRUSTED_SUBNET",
+			envValue: "203.0.113.0/24,198.51.100.0/24", wantDefault: "",
+			wantFile: "192.168.1.0/24, 10.0.0.0/8", wantFlag: "2001:db8::/32",
+			wantEnv: "203.0.113.0/24,198.51.100.0/24", read: func(c *config.Server) any { return c.TrustedSubnet },
 		},
 		{
 			name: "audit file", json: `{"audit_file":"file.log"}`, flagArgs: []string{"-audit-file", "flag.log"},
@@ -326,6 +335,10 @@ func TestParseServerConfigExplicitValuesOverrideJSON(t *testing.T) {
 		{
 			name: "empty key", json: `{"key":"file-key"}`, flagArgs: []string{"-k", ""},
 			want: "", read: func(c *config.Server) any { return c.Key },
+		},
+		{
+			name: "empty trusted subnet", json: `{"trusted_subnet":"192.168.1.0/24"}`,
+			flagArgs: []string{"-t", ""}, want: "", read: func(c *config.Server) any { return c.TrustedSubnet },
 		},
 	}
 
@@ -481,7 +494,7 @@ func resetServerEnvironment(t *testing.T) {
 
 	for _, name := range []string{
 		"CONFIG", "ADDRESS", "RESTORE", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH", "DATABASE_DSN", "KEY",
-		"CRYPTO_KEY", "AUDIT_FILE", "AUDIT_URL", "PPROF_ADDRESS", "PPROF_ENABLED",
+		"CRYPTO_KEY", "TRUSTED_SUBNET", "AUDIT_FILE", "AUDIT_URL", "PPROF_ADDRESS", "PPROF_ENABLED",
 	} {
 		t.Setenv(name, "")
 	}

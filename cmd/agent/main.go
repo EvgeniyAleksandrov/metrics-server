@@ -68,6 +68,7 @@ func main() {
 			publishRetrier,
 			agentConfig.Key,
 			publicKey,
+			outboundIP,
 		),
 		agentConfig.Address,
 		time.Duration(agentConfig.PoolInterval)*time.Second,

@@ -33,9 +33,13 @@ const maxRequestSize = 8 * 1024 * 1024
 
 // BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
 func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
+	trustedSubnets, err := middleware.ParseTrustedSubnets(serverConfig.TrustedSubnet)
+	if err != nil {
+		return nil, fmt.Errorf("parse trusted subnets: %w", err)
+	}
+
 	var privateKey *rsa.PrivateKey
 	if serverConfig.CryptoKey != "" {
-		var err error
 		privateKey, err = metriccrypto.LoadPrivateKey(serverConfig.CryptoKey)
 		if err != nil {
 			return nil, fmt.Errorf("load private crypto key: %w", err)
@@ -95,13 +99,19 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 
 	router.Post("/value/", jsonValueHandler.ServeHTTP)
 	router.Post("/value", jsonValueHandler.ServeHTTP)
-	router.Post("/update/", jsonUpdateHandler.ServeHTTP)
-	router.Post("/update", jsonUpdateHandler.ServeHTTP)
-	router.Post("/updates/", jsonUpdateBatchHandler.ServeHTTP)
-	router.Post("/updates", jsonUpdateBatchHandler.ServeHTTP)
-
-	router.Post("/update/{method}/{name}/{value}", pathUpdateHandler.ServeHTTP)
 	router.Get("/value/{method}/{name}", pathValueHandler.ServeHTTP)
+
+	router.Group(func(updateRouter chi.Router) {
+		if len(trustedSubnets) > 0 {
+			updateRouter.Use(middleware.NewTrustedSubnet(trustedSubnets).Do)
+		}
+
+		updateRouter.Post("/update/", jsonUpdateHandler.ServeHTTP)
+		updateRouter.Post("/update", jsonUpdateHandler.ServeHTTP)
+		updateRouter.Post("/updates/", jsonUpdateBatchHandler.ServeHTTP)
+		updateRouter.Post("/updates", jsonUpdateBatchHandler.ServeHTTP)
+		updateRouter.Post("/update/{method}/{name}/{value}", pathUpdateHandler.ServeHTTP)
+	})
 
 	server := &Server{
 		httpServer: &http.Server{

@@ -70,7 +70,7 @@ func TestAgentHelperProcess(t *testing.T) {
 func agentHelperEnvironment() []string {
 	overrides := map[string]string{
 		agentHelperProcessEnv: "1",
-		"ADDRESS":             "127.0.0.1:1",
+		"ADDRESS":             "invalid-address",
 		"CRYPTO_KEY":          "",
 		"KEY":                 "",
 		"POLL_INTERVAL":       "",

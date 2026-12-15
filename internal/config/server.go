@@ -15,6 +15,7 @@ type Server struct {
 	DatabaseDSN   string `env:"DATABASE_DSN"`
 	Key           string `env:"KEY"`
 	CryptoKey     string `env:"CRYPTO_KEY"`
+	TrustedSubnet string `env:"TRUSTED_SUBNET"`
 	AuditFile     string `env:"AUDIT_FILE"`
 	AuditURL      string `env:"AUDIT_URL"`
 	PprofAddress  string `env:"PPROF_ADDRESS"`
@@ -29,6 +30,7 @@ type serverJSON struct {
 	DatabaseDSN   string `json:"database_dsn"`
 	Key           string `json:"key"`
 	CryptoKey     string `json:"crypto_key"`
+	TrustedSubnet string `json:"trusted_subnet"`
 	AuditFile     string `json:"audit_file"`
 	AuditURL      string `json:"audit_url"`
 	PprofAddress  string `json:"pprof_address"`
@@ -44,6 +46,7 @@ func newServerJSON(serverConfig *Server) serverJSON {
 		DatabaseDSN:   serverConfig.DatabaseDSN,
 		Key:           serverConfig.Key,
 		CryptoKey:     serverConfig.CryptoKey,
+		TrustedSubnet: serverConfig.TrustedSubnet,
 		AuditFile:     serverConfig.AuditFile,
 		AuditURL:      serverConfig.AuditURL,
 		PprofAddress:  serverConfig.PprofAddress,
@@ -65,6 +68,7 @@ func (c serverJSON) apply(path string, serverConfig *Server) error {
 		DatabaseDSN:   c.DatabaseDSN,
 		Key:           c.Key,
 		CryptoKey:     c.CryptoKey,
+		TrustedSubnet: c.TrustedSubnet,
 		AuditFile:     c.AuditFile,
 		AuditURL:      c.AuditURL,
 		PprofAddress:  c.PprofAddress,
@@ -99,6 +103,7 @@ func ParseServerConfig() (*Server, error) {
 	flag.StringVar(&serverConfig.DatabaseDSN, "d", serverConfig.DatabaseDSN, "postgress database connection string")
 	flag.StringVar(&serverConfig.Key, "k", serverConfig.Key, "key for check hash")
 	flag.StringVar(&serverConfig.CryptoKey, "crypto-key", serverConfig.CryptoKey, "path to private RSA key for request decryption")
+	flag.StringVar(&serverConfig.TrustedSubnet, "t", serverConfig.TrustedSubnet, "comma-separated trusted CIDR subnets")
 	flag.StringVar(&serverConfig.AuditFile, "audit-file", serverConfig.AuditFile, "path to audit log file")
 	flag.StringVar(&serverConfig.AuditURL, "audit-url", serverConfig.AuditURL, "URL for sending audit logs")
 	flag.StringVar(&configPath, "c", "", "Path to JSON configuration file.")

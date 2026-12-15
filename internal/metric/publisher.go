@@ -10,13 +10,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/netip"
 
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
-var ErrNotPublished = fmt.Errorf("metrics not published")
+var (
+	ErrNotPublished     = fmt.Errorf("metrics not published")
+	ErrPublishForbidden = fmt.Errorf("%w: publishing forbidden", ErrNotPublished)
+)
 
 type HTTPClient interface {
 	Do(req *http.Request) (resp *http.Response, err error)
@@ -30,22 +34,26 @@ type Retrier interface {
 	Do(ctx context.Context, fn func() error) error
 }
 
+type OutboundIPFunc func(ctx context.Context, server string) (netip.Addr, error)
+
 // Publisher отправляет метрики в сжатом JSON-запросе с повторами, необязательными HMAC и GMK1-шифрованием.
 type Publisher struct {
 	httpClient HTTPClient
 	translator Translator
 	retrier    Retrier
 	publicKey  *rsa.PublicKey
+	resolveIP  OutboundIPFunc
 	key        string
 }
 
-// NewPublisher собирает отправщика; key включает HMAC, а publicKey — шифрование тела запроса.
+// NewPublisher собирает отправщика; key включает HMAC, publicKey — шифрование тела, а resolveIP определяет X-Real-IP.
 func NewPublisher(
 	httpClient HTTPClient,
 	translator Translator,
 	retrier Retrier,
 	key string,
 	publicKey *rsa.PublicKey,
+	resolveIP OutboundIPFunc,
 ) *Publisher {
 	return &Publisher{
 		httpClient: httpClient,
@@ -53,6 +61,7 @@ func NewPublisher(
 		retrier:    retrier,
 		key:        key,
 		publicKey:  publicKey,
+		resolveIP:  resolveIP,
 	}
 }
 
@@ -64,7 +73,12 @@ func (p *Publisher) Publish(ctx context.Context, server string, m *Metric) error
 }
 
 func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error {
-	req, err := p.buildUpdateRequest(ctx, server, m)
+	realIP, err := p.resolveIP(ctx, server)
+	if err != nil {
+		return fmt.Errorf("resolve outbound IP: %w", err)
+	}
+
+	req, err := p.buildUpdateRequest(ctx, server, m, realIP.String())
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
@@ -82,6 +96,10 @@ func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error
 
 	defer func() { _ = res.Body.Close() }()
 
+	if res.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("publishing err with status %s: %w", res.Status, ErrPublishForbidden)
+	}
+
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("publishing err with status %s: %w", res.Status, ErrNotPublished)
 	}
@@ -89,7 +107,7 @@ func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error
 	return nil
 }
 
-func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Metric) (*http.Request, error) {
+func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Metric, realIP string) (*http.Request, error) {
 	jsonData, err := p.buildJSON(m)
 	if err != nil {
 		return nil, fmt.Errorf("build json data: %w", err)
@@ -127,6 +145,7 @@ func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Me
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept-Encoding", "gzip")
+	req.Header.Set("X-Real-IP", realIP)
 	if p.publicKey != nil {
 		req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
 	} else {
