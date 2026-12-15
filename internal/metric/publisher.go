@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/rsa"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 
+	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
@@ -28,21 +30,29 @@ type Retrier interface {
 	Do(ctx context.Context, fn func() error) error
 }
 
-// Publisher отправляет метрики в сжатом JSON-запросе с поддержкой повторов и необязательной HMAC-подписи.
+// Publisher отправляет метрики в сжатом JSON-запросе с повторами, необязательными HMAC и GMK1-шифрованием.
 type Publisher struct {
 	httpClient HTTPClient
 	translator Translator
 	retrier    Retrier
+	publicKey  *rsa.PublicKey
 	key        string
 }
 
-// NewPublisher собирает отправщика; непустой key включает HMAC-подпись сжатого тела запроса.
-func NewPublisher(httpClient HTTPClient, translator Translator, retrier Retrier, key string) *Publisher {
+// NewPublisher собирает отправщика; key включает HMAC, а publicKey — шифрование тела запроса.
+func NewPublisher(
+	httpClient HTTPClient,
+	translator Translator,
+	retrier Retrier,
+	key string,
+	publicKey *rsa.PublicKey,
+) *Publisher {
 	return &Publisher{
 		httpClient: httpClient,
 		translator: translator,
 		retrier:    retrier,
 		key:        key,
+		publicKey:  publicKey,
 	}
 }
 
@@ -97,23 +107,35 @@ func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Me
 		return nil, fmt.Errorf("close gzip writer: %w", closeErr)
 	}
 
+	payload := byteBuffer.Bytes()
+	if p.publicKey != nil {
+		payload, err = metriccrypto.Encrypt(p.publicKey, payload)
+		if err != nil {
+			return nil, fmt.Errorf("encrypt request body: %w", err)
+		}
+	}
+
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
 		fmt.Sprintf("http://%s/update/", server),
-		bytes.NewReader(byteBuffer.Bytes()),
+		bytes.NewReader(payload),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Encoding", "application/gzip")
 	req.Header.Set("Accept-Encoding", "gzip")
+	if p.publicKey != nil {
+		req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
+	} else {
+		req.Header.Set("Content-Encoding", "application/gzip")
+	}
 
 	if p.key != "" {
 		hasher := hash.NewSHA256(p.key)
-		req.Header.Set("HashSHA256", hex.EncodeToString(hasher.MakeHash(byteBuffer.Bytes())))
+		req.Header.Set("HashSHA256", hex.EncodeToString(hasher.MakeHash(payload)))
 	}
 
 	return req, nil

@@ -43,10 +43,11 @@ type Agent struct {
 	metricGetters   []MetricGetter
 	pullInterval    time.Duration
 	reportInterval  time.Duration
+	shutdownTimeout time.Duration
 	numOfWorkers    int
 }
 
-// NewAgent проверяет наличие ресурсов у всех получателей и собирает агента с заданными интервалами и числом отправщиков.
+// NewAgent проверяет наличие ресурсов у всех получателей и собирает агента с заданными интервалами, числом отправщиков и сроком graceful shutdown.
 func NewAgent(
 	resourceManager ResourceManager,
 	metricGetters []MetricGetter,
@@ -56,6 +57,7 @@ func NewAgent(
 	reportInterval time.Duration,
 	numOfWorkers int,
 	logger Logger,
+	shutdownTimeout time.Duration,
 ) *Agent {
 	for _, mGetter := range metricGetters {
 		resType := mGetter.Resource()
@@ -77,31 +79,53 @@ func NewAgent(
 		serverURL:       serverURL,
 		pullInterval:    pullInterval,
 		reportInterval:  reportInterval,
+		shutdownTimeout: shutdownTimeout,
 		numOfWorkers:    numOfWorkers,
 		logger:          logger,
 	}
 }
 
-// Run запускает сборщик и отправщики, блокируясь до отмены контекста и завершения рабочих горутин.
+// Run запускает сборщик и отправщики, а после отмены контекста ограниченное время ждёт отправки всех принятых метрик.
 func (a *Agent) Run(ctx context.Context) {
 	metricsQueue := make(chan metric.Metric)
+	publishCtx, cancelPublish := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelPublish()
 
 	var wg sync.WaitGroup
 
 	wg.Go(func() {
-		a.runCollectorJob(ctx, metricsQueue)
+		defer close(metricsQueue)
+		a.runCollectorJob(ctx, publishCtx, metricsQueue)
 	})
 
 	for i := 0; i < a.numOfWorkers; i++ {
 
 		wg.Go(func() {
-			a.runPublisherJob(ctx, metricsQueue, i+1)
+			a.runPublisherJob(publishCtx, metricsQueue, i+1)
 		})
 	}
 
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
 
-	a.logger.Info("Agent finished")
+	<-ctx.Done()
+
+	timer := time.NewTimer(a.shutdownTimeout)
+	defer timer.Stop()
+
+	select {
+	case <-done:
+		a.logger.Info("Agent finished")
+	case <-timer.C:
+		cancelPublish()
+		a.logger.Warn(
+			"Agent shutdown timed out",
+			zap.Duration("timeout", a.shutdownTimeout),
+		)
+	}
 }
 
 func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.Metric, workerNum int) {
@@ -109,8 +133,15 @@ func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.
 		select {
 		case <-ctx.Done():
 			return
-		case m := <-metricsQueue:
-			if err := a.metricPublisher.Publish(ctx, a.serverURL, &m); err != nil {
+		case m, ok := <-metricsQueue:
+			if !ok {
+				return
+			}
+			if ctx.Err() != nil {
+				return
+			}
+
+			if err := a.metricPublisher.Publish(ctx, a.serverURL, &m); err != nil && ctx.Err() == nil {
 				a.logger.Warn(
 					"Publish metrics error",
 					zap.String("metricName", string(m.Name())),
@@ -122,7 +153,7 @@ func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.
 	}
 }
 
-func (a *Agent) runCollectorJob(ctx context.Context, metricsQueue chan<- metric.Metric) {
+func (a *Agent) runCollectorJob(ctx context.Context, publishCtx context.Context, metricsQueue chan<- metric.Metric) {
 	pullTicker := time.NewTicker(a.pullInterval)
 	defer pullTicker.Stop()
 
@@ -134,10 +165,16 @@ func (a *Agent) runCollectorJob(ctx context.Context, metricsQueue chan<- metric.
 		case <-ctx.Done():
 			return
 		case <-pullTicker.C:
+			if ctx.Err() != nil {
+				return
+			}
 			if err := a.resourceManager.Update(); err != nil {
 				a.logger.Warn("Update metrics error", zap.Error(err))
 			}
 		case <-publishDelayTicker.C:
+			if ctx.Err() != nil {
+				return
+			}
 			allMetrics := make([]*metric.Metric, 0)
 
 			for _, mGetter := range a.metricGetters {
@@ -158,11 +195,9 @@ func (a *Agent) runCollectorJob(ctx context.Context, metricsQueue chan<- metric.
 
 			for _, m := range allMetrics {
 				select {
-				case <-ctx.Done():
+				case metricsQueue <- *m:
+				case <-publishCtx.Done():
 					return
-				default:
-					metricsQueue <- *m
-
 				}
 			}
 		}

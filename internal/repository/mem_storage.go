@@ -174,7 +174,9 @@ func (s *MemStorage) Unmarshal(jsonData []byte) error {
 	return nil
 }
 
-func (s *MemStorage) Close() {}
+func (s *MemStorage) Close() error {
+	return nil
+}
 
 func (s *MemStorage) setGauge(gauge values.Gauge) error {
 	s.gauge[gauge.Name] = gauge.Value

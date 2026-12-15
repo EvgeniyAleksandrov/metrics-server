@@ -70,9 +70,11 @@ func (mr *MockStorageMockRecorder) AddCounters(ctx, counter any) *gomock.Call {
 }
 
 // Close mocks base method.
-func (m *MockStorage) Close() {
+func (m *MockStorage) Close() error {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "Close")
+	ret := m.ctrl.Call(m, "Close")
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // Close indicates an expected call of Close.
@@ -236,9 +238,11 @@ func (mr *MockMarshaledStorageMockRecorder) AddCounters(ctx, counter any) *gomoc
 }
 
 // Close mocks base method.
-func (m *MockMarshaledStorage) Close() {
+func (m *MockMarshaledStorage) Close() error {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "Close")
+	ret := m.ctrl.Call(m, "Close")
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // Close indicates an expected call of Close.

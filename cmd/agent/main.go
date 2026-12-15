@@ -2,15 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"fmt"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/agent"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
+	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/getter"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/translator"
@@ -40,6 +41,14 @@ func main() {
 
 	publishRetrier := retry.NewRetry(publisher.NewSendError(), policy.NewExponentialBackOff(3, 2))
 
+	var publicKey *rsa.PublicKey
+	if agentConfig.CryptoKey != "" {
+		publicKey, err = metriccrypto.LoadPublicKey(agentConfig.CryptoKey)
+		if err != nil {
+			logger.Fatal("Load public crypto key error", zap.Error(err))
+		}
+	}
+
 	a := agent.NewAgent(
 		resource.NewManager(
 			resource.NewMemory(),
@@ -58,15 +67,17 @@ func main() {
 			translator.NewMetric(translation.NewGauge(), translation.NewCounter()),
 			publishRetrier,
 			agentConfig.Key,
+			publicKey,
 		),
 		agentConfig.Address,
 		time.Duration(agentConfig.PoolInterval)*time.Second,
 		time.Duration(agentConfig.ReportInterval)*time.Second,
 		agentConfig.RateLimit,
 		logger,
+		10*time.Second,
 	)
 
-	stopContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGINT, syscall.SIGKILL)
+	stopContext, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer stop()
 
 	logger.Info(
