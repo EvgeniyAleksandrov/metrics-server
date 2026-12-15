@@ -14,6 +14,7 @@ import (
 
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	models "github.com/EvgeniyAleksandrov/metrics-server/internal/model"
 )
 
@@ -65,24 +66,28 @@ func NewPublisher(
 	}
 }
 
-// Publish отправляет метрику через retrier и возвращает ошибку после исчерпания попыток.
-func (p *Publisher) Publish(ctx context.Context, server string, m *Metric) error {
+// PublishBatch отправляет снимок метрик одним запросом на /updates/.
+func (p *Publisher) PublishBatch(ctx context.Context, server string, metrics []*Metric) error {
 	return p.retrier.Do(ctx, func() error {
-		return p.publish(ctx, server, m)
+		return p.publishBatch(ctx, server, metrics)
 	})
 }
 
-func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error {
+func (p *Publisher) publishBatch(ctx context.Context, server string, metrics []*Metric) error {
 	realIP, err := p.resolveIP(ctx, server)
 	if err != nil {
 		return fmt.Errorf("resolve outbound IP: %w", err)
 	}
 
-	req, err := p.buildUpdateRequest(ctx, server, m, realIP.String())
+	req, err := p.buildBatchUpdateRequest(ctx, server, metrics, realIP.String())
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return fmt.Errorf("build batch request: %w", err)
 	}
 
+	return p.do(req)
+}
+
+func (p *Publisher) do(req *http.Request) error {
 	_ = req.Body.Close()
 
 	res, err := p.httpClient.Do(req)
@@ -107,12 +112,21 @@ func (p *Publisher) publish(ctx context.Context, server string, m *Metric) error
 	return nil
 }
 
-func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Metric, realIP string) (*http.Request, error) {
-	jsonData, err := p.buildJSON(m)
+func (p *Publisher) buildBatchUpdateRequest(
+	ctx context.Context,
+	server string,
+	metrics []*Metric,
+	realIP string,
+) (*http.Request, error) {
+	jsonData, err := p.buildBatchJSON(metrics)
 	if err != nil {
-		return nil, fmt.Errorf("build json data: %w", err)
+		return nil, fmt.Errorf("build batch json data: %w", err)
 	}
 
+	return p.buildRequest(ctx, fmt.Sprintf("http://%s/updates/", server), jsonData, realIP)
+}
+
+func (p *Publisher) buildRequest(ctx context.Context, target string, jsonData []byte, realIP string) (*http.Request, error) {
 	var byteBuffer bytes.Buffer
 
 	gzWriter := gzip.NewWriter(&byteBuffer)
@@ -127,48 +141,53 @@ func (p *Publisher) buildUpdateRequest(ctx context.Context, server string, m *Me
 
 	payload := byteBuffer.Bytes()
 	if p.publicKey != nil {
-		payload, err = metriccrypto.Encrypt(p.publicKey, payload)
+		encrypted, err := metriccrypto.Encrypt(p.publicKey, payload)
 		if err != nil {
 			return nil, fmt.Errorf("encrypt request body: %w", err)
 		}
+		payload = encrypted
 	}
 
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		fmt.Sprintf("http://%s/update/", server),
+		target,
 		bytes.NewReader(payload),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept-Encoding", "gzip")
-	req.Header.Set("X-Real-IP", realIP)
+	req.Header.Set(headers.KeyContentType, headers.ValueApplicationJSON)
+	req.Header.Set(headers.KeyAcceptEncoding, headers.ValueGzip)
+	req.Header.Set(headers.KeyRealIP, realIP)
 	if p.publicKey != nil {
-		req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
+		req.Header.Set(headers.KeyPayloadEncoding, headers.ValueGzip)
 	} else {
-		req.Header.Set("Content-Encoding", "application/gzip")
+		req.Header.Set(headers.KeyContentEncoding, headers.ValueApplicationGzip)
 	}
 
 	if p.key != "" {
 		hasher := hash.NewSHA256(p.key)
-		req.Header.Set("HashSHA256", hex.EncodeToString(hasher.MakeHash(payload)))
+		req.Header.Set(headers.KeyHashSHA256, hex.EncodeToString(hasher.MakeHash(payload)))
 	}
 
 	return req, nil
 }
 
-func (p *Publisher) buildJSON(m *Metric) ([]byte, error) {
-	metrics, err := p.translator.Translate(m)
-	if err != nil {
-		return nil, fmt.Errorf("translate metric: %w", err)
+func (p *Publisher) buildBatchJSON(metrics []*Metric) ([]byte, error) {
+	translated := make([]models.Metrics, 0, len(metrics))
+	for _, m := range metrics {
+		item, err := p.translator.Translate(m)
+		if err != nil {
+			return nil, fmt.Errorf("translate metric: %w", err)
+		}
+		translated = append(translated, *item)
 	}
 
-	jsonData, err := json.Marshal(metrics)
+	jsonData, err := json.Marshal(translated)
 	if err != nil {
-		return nil, fmt.Errorf("marshaling metrics: %w", err)
+		return nil, fmt.Errorf("marshaling metrics batch: %w", err)
 	}
 
 	return jsonData, nil

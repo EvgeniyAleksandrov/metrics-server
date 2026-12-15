@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"go.uber.org/zap"
 )
@@ -25,7 +26,7 @@ func NewPing(storage interfaces.Storage, logger interfaces.Logger) *Ping {
 
 // ServeHTTP возвращает 200 при доступном хранилище и 500, если проверка завершилась ошибкой.
 func (p *Ping) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
-	resp.Header().Set("Content-Type", "plain/text")
+	resp.Header().Set(headers.KeyContentType, headers.ValuePlainText)
 
 	pingContext, cancel := context.WithTimeout(req.Context(), 5*time.Second)
 	defer cancel()

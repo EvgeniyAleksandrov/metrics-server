@@ -8,11 +8,10 @@ import (
 	"net/http"
 
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"go.uber.org/zap"
 )
-
-const HashKey = "HashSHA256"
 
 type Hasher interface {
 	MakeHash(data []byte) []byte
@@ -34,7 +33,7 @@ func NewHashWriter(resp http.ResponseWriter, key string) *HashWriter {
 
 // Write вычисляет подпись body, добавляет её в заголовок и передаёт тело исходному writer.
 func (w *HashWriter) Write(body []byte) (int, error) {
-	w.ResponseWriter.Header().Set(HashKey, hex.EncodeToString(hash.NewSHA256(w.key).MakeHash(body)))
+	w.ResponseWriter.Header().Set(headers.KeyHashSHA256, hex.EncodeToString(hash.NewSHA256(w.key).MakeHash(body)))
 	return w.ResponseWriter.Write(body)
 }
 
@@ -56,7 +55,7 @@ func NewHashing(logger interfaces.Logger, key string) *Hashing {
 // Do отклоняет запрос с неверной подписью и передаёт корректный запрос следующему хендлеру.
 func (h *Hashing) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
-		hashString := req.Header.Get(HashKey)
+		hashString := req.Header.Get(headers.KeyHashSHA256)
 
 		hashResp := NewHashWriter(resp, h.key)
 

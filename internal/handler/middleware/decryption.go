@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"go.uber.org/zap"
 )
@@ -61,9 +62,9 @@ func (d *Decryption) Do(handler http.Handler) http.Handler {
 
 		req.Body = io.NopCloser(bytes.NewReader(decrypted))
 		req.ContentLength = int64(len(decrypted))
-		if encoding := req.Header.Get(metriccrypto.HeaderPayloadEncoding); encoding != "" {
-			req.Header.Set("Content-Encoding", encoding)
-			req.Header.Del(metriccrypto.HeaderPayloadEncoding)
+		if encoding := req.Header.Get(headers.KeyPayloadEncoding); encoding != "" {
+			req.Header.Set(headers.KeyContentEncoding, encoding)
+			req.Header.Del(headers.KeyPayloadEncoding)
 		}
 
 		handler.ServeHTTP(resp, req)

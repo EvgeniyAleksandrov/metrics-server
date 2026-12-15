@@ -2,6 +2,8 @@ package update
 
 import (
 	"net/http"
+
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 )
 
 type ValueWriter struct{}
@@ -11,7 +13,7 @@ func NewValueWriter() *ValueWriter {
 }
 
 func (w *ValueWriter) WriteHeaders(resp http.ResponseWriter) {
-	resp.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	resp.Header().Set(headers.KeyContentType, headers.ValueTextPlainCharsetUTF8)
 }
 
 func (w *ValueWriter) WriteError(resp http.ResponseWriter, err string, code int) {

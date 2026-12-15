@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rsa"
 	"fmt"
-	"net/http"
 	"os/signal"
 	"syscall"
 	"time"
@@ -12,10 +11,7 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/agent"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
-	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/getter"
-	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/translator"
-	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/translator/translation"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/resource"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/checker/publisher"
@@ -42,11 +38,30 @@ func main() {
 	publishRetrier := retry.NewRetry(publisher.NewSendError(), policy.NewExponentialBackOff(3, 2))
 
 	var publicKey *rsa.PublicKey
-	if agentConfig.CryptoKey != "" {
+	if agentConfig.GRPCAddress == "" && agentConfig.CryptoKey != "" {
 		publicKey, err = metriccrypto.LoadPublicKey(agentConfig.CryptoKey)
 		if err != nil {
 			logger.Fatal("Load public crypto key error", zap.Error(err))
 		}
+	}
+
+	metricPublisher, publisherCloser, err := buildMetricPublisher(agentConfig, publicKey, publishRetrier, logger)
+	if err != nil {
+		logger.Fatal("Build metric publisher error", zap.Error(err))
+	}
+	if publisherCloser != nil {
+		defer func() {
+			if err := publisherCloser.Close(); err != nil {
+				logger.Warn("Close metric publisher error", zap.Error(err))
+			}
+		}()
+	}
+
+	serverAddress := agentConfig.Address
+	transport := "http"
+	if agentConfig.GRPCAddress != "" {
+		serverAddress = agentConfig.GRPCAddress
+		transport = "grpc"
 	}
 
 	a := agent.NewAgent(
@@ -62,15 +77,8 @@ func main() {
 			getter.NewMemory(),
 			getter.NewSystem(),
 		},
-		metric.NewPublisher(
-			&http.Client{},
-			translator.NewMetric(translation.NewGauge(), translation.NewCounter()),
-			publishRetrier,
-			agentConfig.Key,
-			publicKey,
-			outboundIP,
-		),
-		agentConfig.Address,
+		metricPublisher,
+		serverAddress,
 		time.Duration(agentConfig.PoolInterval)*time.Second,
 		time.Duration(agentConfig.ReportInterval)*time.Second,
 		agentConfig.RateLimit,
@@ -83,7 +91,8 @@ func main() {
 
 	logger.Info(
 		"Agent started",
-		zap.String("addr", agentConfig.Address),
+		zap.String("addr", serverAddress),
+		zap.String("transport", transport),
 		zap.Int("pollInterval", agentConfig.PoolInterval),
 		zap.Int("reportInterval", agentConfig.ReportInterval),
 	)

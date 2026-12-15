@@ -22,6 +22,7 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/hash"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/metric/repository/values"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/repository"
@@ -427,9 +428,9 @@ func performEncryptedRequest(
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, target, bytes.NewReader(envelope))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
+	req.Header.Set(headers.KeyPayloadEncoding, "gzip")
 	if hmacKey != "" {
-		req.Header.Set("HashSHA256", hex.EncodeToString(hash.NewSHA256(hmacKey).MakeHash(envelope)))
+		req.Header.Set(headers.KeyHashSHA256, hex.EncodeToString(hash.NewSHA256(hmacKey).MakeHash(envelope)))
 	}
 
 	response := httptest.NewRecorder()
@@ -520,7 +521,7 @@ func requestWithRealIP(
 
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	if realIP != "" {
-		req.Header.Set("X-Real-IP", realIP)
+		req.Header.Set(headers.KeyRealIP, realIP)
 	}
 	resp := httptest.NewRecorder()
 	server.httpServer.Handler.ServeHTTP(resp, req)

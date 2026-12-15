@@ -1,37 +1,12 @@
 package middleware
 
 import (
-	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 )
-
-// ParseTrustedSubnets разбирает разделённый запятыми список CIDR.
-func ParseTrustedSubnets(value string) ([]netip.Prefix, error) {
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
-	}
-
-	values := strings.Split(value, ",")
-	prefixes := make([]netip.Prefix, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			return nil, fmt.Errorf("trusted subnet is empty")
-		}
-
-		prefix, err := netip.ParsePrefix(value)
-		if err != nil {
-			return nil, fmt.Errorf("parse trusted subnet %q: %w", value, err)
-		}
-		prefixes = append(prefixes, prefix.Masked())
-	}
-
-	return prefixes, nil
-}
-
-const RealIPHeader = "X-Real-IP"
 
 // TrustedSubnet проверяет, что адрес из X-Real-IP входит хотя бы в одну доверенную подсеть.
 type TrustedSubnet struct {
@@ -45,7 +20,7 @@ func NewTrustedSubnet(prefixes []netip.Prefix) *TrustedSubnet {
 // Do отклоняет запросы без ровно одного корректного доверенного IP.
 func (m *TrustedSubnet) Do(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(resp http.ResponseWriter, req *http.Request) {
-		values := req.Header.Values(RealIPHeader)
+		values := req.Header.Values(headers.KeyRealIP)
 		if len(values) != 1 {
 			http.Error(resp, http.StatusText(http.StatusForbidden), http.StatusForbidden)
 			return

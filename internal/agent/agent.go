@@ -21,7 +21,7 @@ type MetricGetter interface {
 }
 
 type MetricPublisher interface {
-	Publish(ctx context.Context, server string, m *metric.Metric) error
+	PublishBatch(ctx context.Context, server string, metrics []*metric.Metric) error
 }
 
 type Logger interface {
@@ -87,7 +87,7 @@ func NewAgent(
 
 // Run запускает сборщик и отправщики, а после отмены контекста ограниченное время ждёт отправки всех принятых метрик.
 func (a *Agent) Run(ctx context.Context) {
-	metricsQueue := make(chan metric.Metric)
+	metricsQueue := make(chan []*metric.Metric)
 	publishCtx, cancelPublish := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelPublish()
 
@@ -128,12 +128,12 @@ func (a *Agent) Run(ctx context.Context) {
 	}
 }
 
-func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.Metric, workerNum int) {
+func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan []*metric.Metric, workerNum int) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case m, ok := <-metricsQueue:
+		case metrics, ok := <-metricsQueue:
 			if !ok {
 				return
 			}
@@ -141,10 +141,10 @@ func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.
 				return
 			}
 
-			if err := a.metricPublisher.Publish(ctx, a.serverURL, &m); err != nil && ctx.Err() == nil {
+			if err := a.metricPublisher.PublishBatch(ctx, a.serverURL, metrics); err != nil && ctx.Err() == nil {
 				a.logger.Warn(
-					"Publish metrics error",
-					zap.String("metricName", string(m.Name())),
+					"Publish metrics batch error",
+					zap.Int("batchSize", len(metrics)),
 					zap.Int("numOfWorker", workerNum),
 					zap.Error(err),
 				)
@@ -153,7 +153,7 @@ func (a *Agent) runPublisherJob(ctx context.Context, metricsQueue <-chan metric.
 	}
 }
 
-func (a *Agent) runCollectorJob(ctx context.Context, publishCtx context.Context, metricsQueue chan<- metric.Metric) {
+func (a *Agent) runCollectorJob(ctx context.Context, publishCtx context.Context, metricsQueue chan<- []*metric.Metric) {
 	pullTicker := time.NewTicker(a.pullInterval)
 	defer pullTicker.Stop()
 
@@ -193,12 +193,14 @@ func (a *Agent) runCollectorJob(ctx context.Context, publishCtx context.Context,
 				allMetrics = append(allMetrics, metrics...)
 			}
 
-			for _, m := range allMetrics {
-				select {
-				case metricsQueue <- *m:
-				case <-publishCtx.Done():
-					return
-				}
+			if len(allMetrics) == 0 {
+				continue
+			}
+
+			select {
+			case metricsQueue <- allMetrics:
+			case <-publishCtx.Done():
+				return
 			}
 		}
 	}

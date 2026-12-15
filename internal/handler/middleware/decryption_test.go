@@ -12,6 +12,7 @@ import (
 
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/middleware"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
@@ -35,12 +36,12 @@ func TestDecryptionDecryptsBodyAndRestoresEncoding(t *testing.T) {
 		require.Equal(t, []byte("payload"), body)
 		require.Equal(t, int64(len("payload")), req.ContentLength)
 		require.Equal(t, "gzip", req.Header.Get("Content-Encoding"))
-		require.Empty(t, req.Header.Get(metriccrypto.HeaderPayloadEncoding))
+		require.Empty(t, req.Header.Get(headers.KeyPayloadEncoding))
 		resp.WriteHeader(http.StatusOK)
 	}))
 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/update/", bytes.NewReader(envelope))
-	req.Header.Set(metriccrypto.HeaderPayloadEncoding, "gzip")
+	req.Header.Set(headers.KeyPayloadEncoding, "gzip")
 	resp := httptest.NewRecorder()
 	handler.ServeHTTP(resp, req)
 

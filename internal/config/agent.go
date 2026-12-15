@@ -20,8 +20,10 @@ var (
 
 type Agent struct {
 	Address        string `env:"ADDRESS"`
+	GRPCAddress    string `env:"GRPC_ADDRESS"`
 	Key            string `env:"KEY"`
 	CryptoKey      string `env:"CRYPTO_KEY"`
+	GRPCTLSCA      string `env:"GRPC_TLS_CA"`
 	ReportInterval int    `env:"REPORT_INTERVAL"`
 	PoolInterval   int    `env:"POLL_INTERVAL"`
 	RateLimit      int    `env:"RATE_LIMIT"`
@@ -29,8 +31,10 @@ type Agent struct {
 
 type agentJSON struct {
 	Address        string `json:"address"`
+	GRPCAddress    string `json:"grpc_address"`
 	Key            string `json:"key"`
 	CryptoKey      string `json:"crypto_key"`
+	GRPCTLSCA      string `json:"grpc_tls_ca"`
 	ReportInterval string `json:"report_interval"`
 	PoolInterval   string `json:"poll_interval"`
 	RateLimit      int    `json:"rate_limit"`
@@ -39,8 +43,10 @@ type agentJSON struct {
 func newAgentJSON(agentConfig *Agent) agentJSON {
 	return agentJSON{
 		Address:        agentConfig.Address,
+		GRPCAddress:    agentConfig.GRPCAddress,
 		Key:            agentConfig.Key,
 		CryptoKey:      agentConfig.CryptoKey,
+		GRPCTLSCA:      agentConfig.GRPCTLSCA,
 		ReportInterval: (time.Duration(agentConfig.ReportInterval) * time.Second).String(),
 		PoolInterval:   (time.Duration(agentConfig.PoolInterval) * time.Second).String(),
 		RateLimit:      agentConfig.RateLimit,
@@ -59,8 +65,10 @@ func (c agentJSON) apply(path string, agentConfig *Agent) error {
 
 	*agentConfig = Agent{
 		Address:        c.Address,
+		GRPCAddress:    c.GRPCAddress,
 		Key:            c.Key,
 		CryptoKey:      c.CryptoKey,
+		GRPCTLSCA:      c.GRPCTLSCA,
 		ReportInterval: reportInterval,
 		PoolInterval:   poolInterval,
 		RateLimit:      c.RateLimit,
@@ -78,12 +86,15 @@ func ParseAgentConfig() (*Agent, error) {
 	}
 	var configPath string
 
-	flag.StringVar(&agentConfig.Address, "a", agentConfig.Address, "Server's address and port.")
+	flag.StringVar(&agentConfig.Address, "a", agentConfig.Address, "Server's HTTP address and port.")
+	flag.StringVar(&agentConfig.GRPCAddress, "g", agentConfig.GRPCAddress, "Server's gRPC address; enables gRPC instead of HTTP.")
+	flag.StringVar(&agentConfig.GRPCAddress, "grpc-address", agentConfig.GRPCAddress, "Server's gRPC address (alias for -g).")
 	flag.IntVar(&agentConfig.PoolInterval, "p", agentConfig.PoolInterval, "Metric collection interval.")
 	flag.IntVar(&agentConfig.ReportInterval, "r", agentConfig.ReportInterval, "Report sending interval.")
 	flag.StringVar(&agentConfig.Key, "k", agentConfig.Key, "Key for sha256 hashing data.")
 	flag.StringVar(&agentConfig.CryptoKey, "crypto-key", agentConfig.CryptoKey, "Path to public RSA key for request encryption.")
-	flag.IntVar(&agentConfig.RateLimit, "l", agentConfig.RateLimit, "Number of send metric workers.")
+	flag.StringVar(&agentConfig.GRPCTLSCA, "grpc-tls-ca", agentConfig.GRPCTLSCA, "Path to PEM CA certificate for gRPC server verification.")
+	flag.IntVar(&agentConfig.RateLimit, "l", agentConfig.RateLimit, "Number of send batch workers.")
 	flag.StringVar(&configPath, "c", "", "Path to JSON configuration file.")
 	flag.StringVar(&configPath, "config", "", "Path to JSON configuration file.")
 

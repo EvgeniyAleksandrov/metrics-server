@@ -10,6 +10,8 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/config/db"
 	metriccrypto "github.com/EvgeniyAleksandrov/metrics-server/internal/crypto"
+	grpcserver "github.com/EvgeniyAleksandrov/metrics-server/internal/grpc/server"
+	grpctls "github.com/EvgeniyAleksandrov/metrics-server/internal/grpc/tls"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/handler/middleware"
 	parserbatchupdate "github.com/EvgeniyAleksandrov/metrics-server/internal/handler/request/parser/batch/update"
@@ -24,16 +26,18 @@ import (
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/retry/policy"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/service"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/service/method"
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/subnet"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/zap"
+	"google.golang.org/grpc/credentials"
 )
 
 const maxRequestSize = 8 * 1024 * 1024
 
-// BuildServer собирает хранилище, обработчики, middleware и HTTP-маршруты приложения.
+// BuildServer собирает хранилище, обработчики, middleware и HTTP/gRPC-серверы приложения.
 func BuildServer(ctx context.Context, serverConfig *config.Server, logger interfaces.Logger) (*Server, error) {
-	trustedSubnets, err := middleware.ParseTrustedSubnets(serverConfig.TrustedSubnet)
+	trustedSubnets, err := subnet.Parse(serverConfig.TrustedSubnet)
 	if err != nil {
 		return nil, fmt.Errorf("parse trusted subnets: %w", err)
 	}
@@ -43,6 +47,18 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 		privateKey, err = metriccrypto.LoadPrivateKey(serverConfig.CryptoKey)
 		if err != nil {
 			return nil, fmt.Errorf("load private crypto key: %w", err)
+		}
+	}
+
+	var grpcCredentials credentials.TransportCredentials
+	if serverConfig.GRPCAddress != "" {
+		generated := false
+		grpcCredentials, generated, err = grpctls.ServerCredentials(serverConfig.GRPCTLSCert, serverConfig.GRPCTLSKey)
+		if err != nil {
+			return nil, fmt.Errorf("configure gRPC TLS: %w", err)
+		}
+		if generated {
+			logger.Warn("gRPC TLS certificate was not provided; using a generated self-signed certificate")
 		}
 	}
 
@@ -120,6 +136,11 @@ func BuildServer(ctx context.Context, serverConfig *config.Server, logger interf
 		},
 		storage: storage,
 		logger:  logger,
+	}
+	if grpcCredentials != nil {
+		metricsServer := grpcserver.NewMetricsServer(batchProcessor, auditPublisher, logger)
+		server.grpcServer = grpcserver.New(metricsServer, grpcCredentials, trustedSubnets)
+		server.grpcAddress = serverConfig.GRPCAddress
 	}
 
 	if serverConfig.PprofEnabled {

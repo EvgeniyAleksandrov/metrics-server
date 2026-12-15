@@ -71,6 +71,8 @@ func agentHelperEnvironment() []string {
 	overrides := map[string]string{
 		agentHelperProcessEnv: "1",
 		"ADDRESS":             "invalid-address",
+		"GRPC_ADDRESS":        "",
+		"GRPC_TLS_CA":         "",
 		"CRYPTO_KEY":          "",
 		"KEY":                 "",
 		"POLL_INTERVAL":       "",
