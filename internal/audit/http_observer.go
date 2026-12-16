@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 )
 
 const defaultHTTPTimeout = 5 * time.Second
@@ -40,7 +42,7 @@ func (o *HTTPObserver) Notify(ctx context.Context, event Event) error {
 	if err != nil {
 		return fmt.Errorf("build audit request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(headers.KeyContentType, headers.ValueApplicationJSON)
 
 	resp, err := o.client.Do(req)
 	if err != nil {

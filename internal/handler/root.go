@@ -7,6 +7,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 )
 
 //go:embed templates/*.html
@@ -32,7 +34,7 @@ func NewRoot(processor AllMetricsProcessor) *Root {
 
 // ServeHTTP отдаёт HTML со всеми метриками или ответ 500 при ошибке загрузки данных.
 func (v *Root) ServeHTTP(res http.ResponseWriter, req *http.Request) {
-	res.Header().Set("Content-Type", "text/html")
+	res.Header().Set(headers.KeyContentType, headers.ValueTextHTML)
 
 	getContext, cancel := context.WithTimeout(req.Context(), time.Duration(5)*time.Second)
 	defer cancel()

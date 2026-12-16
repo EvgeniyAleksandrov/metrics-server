@@ -6,15 +6,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 	"github.com/EvgeniyAleksandrov/metrics-server/internal/interfaces"
 	"go.uber.org/zap"
 )
 
-const (
-	ContentTypeTextHTML        = "text/html"
-	ContentTypeApplicationJSON = "application/json"
-	gzipWritersPoolSize        = 4
-)
+const gzipWritersPoolSize = 4
 
 // Compression распаковывает gzip-запросы и сжимает HTML- и JSON-ответы для клиентов с поддержкой gzip.
 type Compression struct {
@@ -61,8 +58,8 @@ func (c *Compression) Do(handler http.Handler) http.Handler {
 			newResponseSupportedTypeWriter(
 				oldResponseWriter,
 				resp,
-				ContentTypeTextHTML,
-				ContentTypeApplicationJSON,
+				headers.ValueTextHTML,
+				headers.ValueApplicationJSON,
 			),
 			req,
 		)
@@ -90,11 +87,11 @@ func (c *Compression) putGzipWriter(writer *gzip.Writer) {
 }
 
 func (c *Compression) isAcceptEncoding(req *http.Request) bool {
-	return strings.Contains(req.Header.Get("Accept-Encoding"), "gzip")
+	return strings.Contains(req.Header.Get(headers.KeyAcceptEncoding), headers.ValueGzip)
 }
 
 func (c *Compression) isContentEncoded(req *http.Request) bool {
-	return strings.Contains(req.Header.Get("Content-Encoding"), "gzip")
+	return strings.Contains(req.Header.Get(headers.KeyContentEncoding), headers.ValueGzip)
 }
 
 type compressWriter struct {
@@ -160,7 +157,7 @@ func newResponseSupportedTypeWriter(
 
 func (w *responseSupportedTypeWriter) Write(b []byte) (int, error) {
 	if w.isSupportedContentType() {
-		w.rawWriter.Header().Set("Content-Encoding", "gzip")
+		w.rawWriter.Header().Set(headers.KeyContentEncoding, headers.ValueGzip)
 		return w.ResponseWriter.Write(b)
 	}
 
@@ -169,14 +166,14 @@ func (w *responseSupportedTypeWriter) Write(b []byte) (int, error) {
 
 func (w *responseSupportedTypeWriter) WriteHeader(statusCode int) {
 	if w.isSupportedContentType() {
-		w.rawWriter.Header().Set("Content-Encoding", "gzip")
+		w.rawWriter.Header().Set(headers.KeyContentEncoding, headers.ValueGzip)
 	}
 
 	w.ResponseWriter.WriteHeader(statusCode)
 }
 
 func (w *responseSupportedTypeWriter) isSupportedContentType() bool {
-	contentType := w.Header().Get("Content-Type")
+	contentType := w.Header().Get(headers.KeyContentType)
 	for _, supportedType := range w.compressedContentTypes {
 		if strings.Contains(contentType, supportedType) {
 			return true

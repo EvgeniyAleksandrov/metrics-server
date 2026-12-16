@@ -36,18 +36,22 @@ func TestParseAgentConfigCryptoKey(t *testing.T) {
 func TestParseAgentConfigFromJSON(t *testing.T) {
 	content := `{
 		"address": "file:8080",
+		"grpc_address": "file:9090",
 		"report_interval": "1s",
 		"poll_interval": "1s",
 		"key": "file-key",
 		"crypto_key": "file-public.pem",
+		"grpc_tls_ca": "file-ca.pem",
 		"rate_limit": 3
 	}`
 	want := &config.Agent{
 		Address:        "file:8080",
+		GRPCAddress:    "file:9090",
 		ReportInterval: 1,
 		PoolInterval:   1,
 		Key:            "file-key",
 		CryptoKey:      "file-public.pem",
+		GRPCTLSCA:      "file-ca.pem",
 		RateLimit:      3,
 	}
 
@@ -83,6 +87,16 @@ func TestParseAgentConfigPriority(t *testing.T) {
 			wantFlag: "flag:8080", wantEnv: "env:8080", read: func(c *config.Agent) any { return c.Address },
 		},
 		{
+			name: "gRPC address", json: `{"grpc_address":"file:9090"}`, flagArgs: []string{"-g", "flag:9090"},
+			envName: "GRPC_ADDRESS", envValue: "env:9090", wantDefault: "", wantFile: "file:9090",
+			wantFlag: "flag:9090", wantEnv: "env:9090", read: func(c *config.Agent) any { return c.GRPCAddress },
+		},
+		{
+			name: "gRPC address alias", json: `{"grpc_address":"file:9090"}`, flagArgs: []string{"-grpc-address", "flag:9090"},
+			envName: "GRPC_ADDRESS", envValue: "env:9090", wantDefault: "", wantFile: "file:9090",
+			wantFlag: "flag:9090", wantEnv: "env:9090", read: func(c *config.Agent) any { return c.GRPCAddress },
+		},
+		{
 			name: "report interval", json: `{"report_interval":"20s"}`, flagArgs: []string{"-r", "15"},
 			envName: "REPORT_INTERVAL", envValue: "25", wantDefault: 10, wantFile: 20,
 			wantFlag: 15, wantEnv: 25, read: func(c *config.Agent) any { return c.ReportInterval },
@@ -101,6 +115,11 @@ func TestParseAgentConfigPriority(t *testing.T) {
 			name: "crypto key", json: `{"crypto_key":"file.pem"}`, flagArgs: []string{"-crypto-key", "flag.pem"},
 			envName: "CRYPTO_KEY", envValue: "env.pem", wantDefault: "", wantFile: "file.pem",
 			wantFlag: "flag.pem", wantEnv: "env.pem", read: func(c *config.Agent) any { return c.CryptoKey },
+		},
+		{
+			name: "gRPC TLS CA", json: `{"grpc_tls_ca":"file-ca.pem"}`, flagArgs: []string{"-grpc-tls-ca", "flag-ca.pem"},
+			envName: "GRPC_TLS_CA", envValue: "env-ca.pem", wantDefault: "", wantFile: "file-ca.pem",
+			wantFlag: "flag-ca.pem", wantEnv: "env-ca.pem", read: func(c *config.Agent) any { return c.GRPCTLSCA },
 		},
 		{
 			name: "rate limit", json: `{"rate_limit":3}`, flagArgs: []string{"-l", "4"},
@@ -366,7 +385,7 @@ func TestParseAgentConfigFlagPosition(t *testing.T) {
 func resetAgentEnvironment(t *testing.T) {
 	t.Helper()
 
-	for _, name := range []string{"CONFIG", "ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "POOL_INTERVAL", "KEY", "CRYPTO_KEY", "RATE_LIMIT"} {
+	for _, name := range []string{"CONFIG", "ADDRESS", "GRPC_ADDRESS", "REPORT_INTERVAL", "POLL_INTERVAL", "POOL_INTERVAL", "KEY", "CRYPTO_KEY", "GRPC_TLS_CA", "RATE_LIMIT"} {
 		t.Setenv(name, "")
 	}
 }

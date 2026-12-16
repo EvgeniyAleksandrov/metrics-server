@@ -89,6 +89,7 @@ func TestAgentRunFinishesCurrentBatchAfterCancel(t *testing.T) {
 
 	waitForSignal(t, runDone, "agent did not finish the current batch")
 	publisher.requireMetrics(t, []metric.Name{metric.Alloc, metric.HeapAlloc})
+	require.Equal(t, 1, publisher.calls)
 }
 
 func TestAgentRunCancelsPublishAfterShutdownTimeout(t *testing.T) {
@@ -189,7 +190,7 @@ type nonCooperativePublisher struct {
 	finished chan struct{}
 }
 
-func (p *nonCooperativePublisher) Publish(_ context.Context, _ string, _ *metric.Metric) error {
+func (p *nonCooperativePublisher) PublishBatch(_ context.Context, _ string, _ []*metric.Metric) error {
 	close(p.started)
 	<-p.release
 	close(p.finished)
@@ -210,7 +211,7 @@ func newContextBlockingPublisher() *contextBlockingPublisher {
 	}
 }
 
-func (p *contextBlockingPublisher) Publish(ctx context.Context, _ string, _ *metric.Metric) error {
+func (p *contextBlockingPublisher) PublishBatch(ctx context.Context, _ string, _ []*metric.Metric) error {
 	p.once.Do(func() {
 		close(p.started)
 	})
@@ -238,7 +239,7 @@ func requireShutdownTimeoutLog(t *testing.T, logs *observer.ObservedLogs, shutdo
 	require.Len(t, entries, 1)
 	require.Equal(t, shutdownTimeout, entries[0].ContextMap()["timeout"])
 	require.Zero(t, logs.FilterMessage("Agent finished").Len())
-	require.Zero(t, logs.FilterMessage("Publish metrics error").Len())
+	require.Zero(t, logs.FilterMessage("Publish metrics batch error").Len())
 }
 
 type testResource struct {
@@ -293,9 +294,10 @@ type recordingPublisher struct {
 	mu      sync.Mutex
 	names   []metric.Name
 	ctxErrs []error
+	calls   int
 }
 
-func (p *recordingPublisher) Publish(ctx context.Context, _ string, m *metric.Metric) error {
+func (p *recordingPublisher) PublishBatch(ctx context.Context, _ string, metrics []*metric.Metric) error {
 	p.once.Do(func() {
 		if p.started != nil {
 			close(p.started)
@@ -307,7 +309,10 @@ func (p *recordingPublisher) Publish(ctx context.Context, _ string, m *metric.Me
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.names = append(p.names, m.Name())
+	p.calls++
+	for _, m := range metrics {
+		p.names = append(p.names, m.Name())
+	}
 	p.ctxErrs = append(p.ctxErrs, ctx.Err())
 
 	return nil

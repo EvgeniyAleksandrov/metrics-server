@@ -3,6 +3,8 @@ package update
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/EvgeniyAleksandrov/metrics-server/internal/http/headers"
 )
 
 type JSONWriter struct{}
@@ -12,11 +14,11 @@ func NewJSONWriter() *JSONWriter {
 }
 
 func (w *JSONWriter) WriteHeaders(resp http.ResponseWriter) {
-	resp.Header().Set("Content-Type", "application/json; charset=utf-8")
+	resp.Header().Set(headers.KeyContentType, headers.ValueApplicationJSONCharsetUTF8)
 }
 
 func (w *JSONWriter) WriteError(resp http.ResponseWriter, error string, code int) {
-	resp.Header().Del("Content-Length")
+	resp.Header().Del(headers.KeyContentLength)
 
 	w.WriteHeaders(resp)
 	resp.WriteHeader(code)

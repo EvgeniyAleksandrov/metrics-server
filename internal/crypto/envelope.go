@@ -12,8 +12,6 @@ import (
 )
 
 const (
-	HeaderPayloadEncoding = "X-Payload-Encoding"
-
 	envelopeMagic = "GMK1"
 	aesKeySize    = 32
 	gcmNonceSize  = 12

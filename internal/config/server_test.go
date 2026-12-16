@@ -134,26 +134,34 @@ func TestParseServerConfigCryptoKey(t *testing.T) {
 func TestParseServerConfigFromJSON(t *testing.T) {
 	content := `{
 		"address": "file:8080",
+		"grpc_address": "file:9090",
 		"restore": false,
 		"store_interval": "1s",
 		"store_file": "file.json",
 		"database_dsn": "file-dsn",
 		"key": "file-key",
 		"crypto_key": "file-private.pem",
+		"trusted_subnet": "192.168.1.0/24",
 		"audit_file": "file-audit.log",
 		"audit_url": "http://file-audit.example/events",
 		"pprof_address": "127.0.0.1:6062",
-		"pprof_enabled": true
+		"pprof_enabled": true,
+		"grpc_tls_cert": "file-cert.pem",
+		"grpc_tls_key": "file-key.pem"
 	}`
 	want := &config.Server{
 		Address:       "file:8080",
+		GRPCAddress:   "file:9090",
 		FilePath:      "file.json",
 		DatabaseDSN:   "file-dsn",
 		Key:           "file-key",
 		CryptoKey:     "file-private.pem",
+		TrustedSubnet: "192.168.1.0/24",
 		AuditFile:     "file-audit.log",
 		AuditURL:      "http://file-audit.example/events",
 		PprofAddress:  "127.0.0.1:6062",
+		GRPCTLSCert:   "file-cert.pem",
+		GRPCTLSKey:    "file-key.pem",
 		StoreInterval: 1,
 		Restore:       false,
 		PprofEnabled:  true,
@@ -191,6 +199,16 @@ func TestParseServerConfigPriority(t *testing.T) {
 			wantFlag: "flag:8080", wantEnv: "env:8080", read: func(c *config.Server) any { return c.Address },
 		},
 		{
+			name: "gRPC address", json: `{"grpc_address":"file:9090"}`, flagArgs: []string{"-g", "flag:9090"},
+			envName: "GRPC_ADDRESS", envValue: "env:9090", wantDefault: "", wantFile: "file:9090",
+			wantFlag: "flag:9090", wantEnv: "env:9090", read: func(c *config.Server) any { return c.GRPCAddress },
+		},
+		{
+			name: "gRPC address alias", json: `{"grpc_address":"file:9090"}`, flagArgs: []string{"-grpc-address", "flag:9090"},
+			envName: "GRPC_ADDRESS", envValue: "env:9090", wantDefault: "", wantFile: "file:9090",
+			wantFlag: "flag:9090", wantEnv: "env:9090", read: func(c *config.Server) any { return c.GRPCAddress },
+		},
+		{
 			name: "restore", json: `{"restore":false}`, flagArgs: []string{"-r=true"},
 			envName: "RESTORE", envValue: "false", wantDefault: true, wantFile: false,
 			wantFlag: true, wantEnv: false, read: func(c *config.Server) any { return c.Restore },
@@ -219,6 +237,23 @@ func TestParseServerConfigPriority(t *testing.T) {
 			name: "crypto key", json: `{"crypto_key":"file.pem"}`, flagArgs: []string{"-crypto-key", "flag.pem"},
 			envName: "CRYPTO_KEY", envValue: "env.pem", wantDefault: "", wantFile: "file.pem",
 			wantFlag: "flag.pem", wantEnv: "env.pem", read: func(c *config.Server) any { return c.CryptoKey },
+		},
+		{
+			name: "gRPC TLS certificate", json: `{"grpc_tls_cert":"file-cert.pem"}`, flagArgs: []string{"-grpc-tls-cert", "flag-cert.pem"},
+			envName: "GRPC_TLS_CERT", envValue: "env-cert.pem", wantDefault: "", wantFile: "file-cert.pem",
+			wantFlag: "flag-cert.pem", wantEnv: "env-cert.pem", read: func(c *config.Server) any { return c.GRPCTLSCert },
+		},
+		{
+			name: "gRPC TLS key", json: `{"grpc_tls_key":"file-key.pem"}`, flagArgs: []string{"-grpc-tls-key", "flag-key.pem"},
+			envName: "GRPC_TLS_KEY", envValue: "env-key.pem", wantDefault: "", wantFile: "file-key.pem",
+			wantFlag: "flag-key.pem", wantEnv: "env-key.pem", read: func(c *config.Server) any { return c.GRPCTLSKey },
+		},
+		{
+			name: "trusted subnet", json: `{"trusted_subnet":"192.168.1.0/24, 10.0.0.0/8"}`,
+			flagArgs: []string{"-t", "2001:db8::/32"}, envName: "TRUSTED_SUBNET",
+			envValue: "203.0.113.0/24,198.51.100.0/24", wantDefault: "",
+			wantFile: "192.168.1.0/24, 10.0.0.0/8", wantFlag: "2001:db8::/32",
+			wantEnv: "203.0.113.0/24,198.51.100.0/24", read: func(c *config.Server) any { return c.TrustedSubnet },
 		},
 		{
 			name: "audit file", json: `{"audit_file":"file.log"}`, flagArgs: []string{"-audit-file", "flag.log"},
@@ -326,6 +361,10 @@ func TestParseServerConfigExplicitValuesOverrideJSON(t *testing.T) {
 		{
 			name: "empty key", json: `{"key":"file-key"}`, flagArgs: []string{"-k", ""},
 			want: "", read: func(c *config.Server) any { return c.Key },
+		},
+		{
+			name: "empty trusted subnet", json: `{"trusted_subnet":"192.168.1.0/24"}`,
+			flagArgs: []string{"-t", ""}, want: "", read: func(c *config.Server) any { return c.TrustedSubnet },
 		},
 	}
 
@@ -481,7 +520,8 @@ func resetServerEnvironment(t *testing.T) {
 
 	for _, name := range []string{
 		"CONFIG", "ADDRESS", "RESTORE", "STORE_INTERVAL", "STORE_FILE", "FILE_STORAGE_PATH", "DATABASE_DSN", "KEY",
-		"CRYPTO_KEY", "AUDIT_FILE", "AUDIT_URL", "PPROF_ADDRESS", "PPROF_ENABLED",
+		"CRYPTO_KEY", "TRUSTED_SUBNET", "AUDIT_FILE", "AUDIT_URL", "PPROF_ADDRESS", "PPROF_ENABLED",
+		"GRPC_ADDRESS", "GRPC_TLS_CERT", "GRPC_TLS_KEY",
 	} {
 		t.Setenv(name, "")
 	}
